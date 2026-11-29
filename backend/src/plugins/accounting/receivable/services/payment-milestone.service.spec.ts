@@ -310,6 +310,75 @@ describeWithDatabase('Payment milestones (real Postgres)', () => {
       await d.patch(id, { name: 'x' }).expect(404);
     });
 
+    it('refuses an amount or percent below what is invoiced, and accepts exactly the invoiced amount', async () => {
+      const { orderId, milestoneId } = await d.funded({
+        amount: 1_000_000,
+        invoiced: 600_000,
+      });
+
+      const below = await d.patch(milestoneId, { amount: 599_999 }).expect(409);
+      expect((below.body as { message: string }).message).toContain(
+        'invoiced: 600000',
+      );
+      await d.patch(milestoneId, { percent: 50 }).expect(409);
+      await d.patch(milestoneId, { amount: 600_000 }).expect(200);
+      expect((await d.rows(orderId))[0].amount).toBe('600000');
+      // A name edit never meets the invoiced amount.
+      await d.patch(milestoneId, { name: 'Đổi tên' }).expect(200);
+    });
+
+    it('ignores a voided invoice when it checks a lower amount', async () => {
+      const { milestoneId, invoiceId } = await d.funded({
+        amount: 1_000_000,
+        invoiced: 600_000,
+      });
+      await d.voidInvoice(invoiceId as number).expect(200);
+
+      await d.patch(milestoneId, { amount: 100_000 }).expect(200);
+    });
+
+    it('refuses to delete a milestone with a live collection or invoice', async () => {
+      const { orderId, milestoneId } = await d.funded({
+        amount: 1_000_000,
+        invoiced: 1_000_000,
+      });
+      await d.del(milestoneId).expect(409);
+      await d.collect(milestoneId, d.collectionBody(1000)).expect(201);
+      await d.del(milestoneId).expect(409);
+
+      expect((await d.rows(orderId))[0].is_deleted).toBe(false);
+    });
+
+    it('deletes once every child is voided: soft delete, no foreign key error, children stay readable', async () => {
+      const { orderId, milestoneId, invoiceId } = await d.funded({
+        amount: 1_000_000,
+        invoiced: 1_000_000,
+      });
+      const collected = await d
+        .collect(milestoneId, d.collectionBody(1000))
+        .expect(201);
+      await d.del(milestoneId).expect(409);
+      await d.voidCollection((collected.body as { id: number }).id).expect(200);
+      await d.del(milestoneId).expect(409);
+      await d.voidInvoice(invoiceId as number).expect(200);
+
+      await d.del(milestoneId).expect(204);
+
+      expect((await d.rows(orderId))[0]).toMatchObject({
+        id: milestoneId,
+        is_deleted: true,
+      });
+      const children = await d.children(milestoneId);
+      expect(children.invoices).toHaveLength(1);
+      expect(children.collections).toHaveLength(1);
+      expect(await d.sums(milestoneId)).toEqual({
+        invoiced: '0',
+        collected: '0',
+      });
+      // The deleted milestone has left the order total's sum.
+      await d.post(orderId, body({ amount: 1_000_000 })).expect(201);
+    });
+
     it('keeps the plan header when the last milestone goes', async () => {
       const orderId = await d.newOrder();
       const { id } = await d.milestone(orderId, body({ amount: 1000 }));

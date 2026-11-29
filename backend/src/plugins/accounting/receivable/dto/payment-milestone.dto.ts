@@ -15,13 +15,10 @@ import {
 import { IsDateOnly } from '@shared/validators/is-date-only.validator';
 
 import { MILESTONE_NAME_MAX } from '@plugins/accounting/receivable/constants/receivable.constant';
-
-/** A JSON `null` means "not sent", so create and PATCH treat it like an absent field. */
-const nullAsAbsent = ({ value }: { value: unknown }) =>
-  value === null ? undefined : value;
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+import {
+  nullAsAbsent,
+  trim,
+} from '@plugins/accounting/receivable/dto/dto-transforms';
 
 /** Percent and amount are mutually exclusive on create (exactly one); the service checks it. */
 export class CreatePaymentMilestoneDto {

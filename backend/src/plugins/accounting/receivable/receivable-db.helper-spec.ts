@@ -1,3 +1,5 @@
+import { randomBytes, randomUUID } from 'crypto';
+
 import {
   type CanActivate,
   type ExecutionContext,
@@ -15,6 +17,8 @@ import { seededRolePermissions } from '@kernel/core/database/seeds/seed-roles';
 import { DataScopeService } from '@shared/services/data-scope.service';
 
 import { ReceivableController } from '@plugins/accounting/receivable/receivable.controller';
+import { CustomerCollectionService } from '@plugins/accounting/receivable/services/customer-collection.service';
+import { CustomerInvoiceService } from '@plugins/accounting/receivable/services/customer-invoice.service';
 import { PaymentMilestoneService } from '@plugins/accounting/receivable/services/payment-milestone.service';
 import { ReceivableAccess } from '@plugins/accounting/receivable/services/receivable-access.service';
 import { OrderFinancePort } from '@plugins/sales/_shared/ports/order-finance.port';
@@ -83,6 +87,13 @@ export interface MilestoneRow {
   is_deleted: boolean;
 }
 
+export interface VoidableRow {
+  id: number;
+  voided_at: Date | null;
+  voided_by: number | null;
+  void_reason: string | null;
+}
+
 export interface ReceivableHarness {
   dataSource: DataSource;
   app: INestApplication<App>;
@@ -108,7 +119,45 @@ export interface ReceivableHarness {
       order_total: string;
     }>
   >;
+  /** An invoice number no other suite uses: numbers are unique across every order. */
+  no(base: string): string;
+  /** A valid invoice body; the number and the rest can be overridden. */
+  invoiceBody(amount: number, extra?: object): Record<string, unknown>;
+  /** A valid collection body with a fresh request id, dated after the invoice date used here. */
+  collectionBody(amount: number, extra?: object): Record<string, unknown>;
+  invoice(
+    milestoneId: number,
+    body: object,
+    as?: ReceivableActor,
+  ): request.Test;
+  collect(
+    milestoneId: number,
+    body: object,
+    as?: ReceivableActor,
+  ): request.Test;
+  voidInvoice(id: number, body?: object, as?: ReceivableActor): request.Test;
+  voidCollection(id: number, body?: object, as?: ReceivableActor): request.Test;
+  /** An order with one milestone of `amount` and, when `invoiced` is given, one invoice of it. */
+  funded(spec: {
+    amount: number;
+    invoiced?: number;
+    status?: string;
+    owner?: string;
+  }): Promise<{
+    orderId: number;
+    milestoneId: number;
+    invoiceId: number | null;
+  }>;
+  /** Σ of the live (non-void) invoices and collections of the milestone, as numeric text. */
+  sums(milestoneId: number): Promise<{ invoiced: string; collected: string }>;
+  /** Every invoice and collection row of the milestone, voided ones included. */
+  children(milestoneId: number): Promise<{
+    invoices: VoidableRow[];
+    collections: VoidableRow[];
+  }>;
   /** Lets an actor use a permission its role lacks, for the length of `run`. */
+  /** The user id of a seeded actor. */
+  actorId(as: ReceivableActor): number;
   withGrant<T>(
     as: ReceivableActor,
     permission: string,
@@ -140,6 +189,8 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
 
   const fixture = orderMaterialFixture(dataSource);
   const orderIds: number[] = [];
+  const tag = `T${randomBytes(4).toString('hex')}`;
+  let invoiceSeq = 0;
 
   const actors = {} as Record<ReceivableActor, ActorIdentity>;
   for (const [name, spec] of Object.entries(ACTORS)) {
@@ -157,6 +208,8 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
     controllers: [ReceivableController],
     providers: [
       PaymentMilestoneService,
+      CustomerInvoiceService,
+      CustomerCollectionService,
       ReceivableAccess,
       OrderFinancePort,
       OrderProductionPort,
@@ -223,6 +276,95 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
            FROM order_payment_plans WHERE order_id = $1`,
         [orderId],
       ),
+    no: (base) => `${tag}-${base}`,
+    invoiceBody: (amount, extra = {}) => ({
+      invoiceNo: harness.no(`INV-${++invoiceSeq}`),
+      invoiceDate: '2026-01-15',
+      amount,
+      ...extra,
+    }),
+    collectionBody: (amount, extra = {}) => ({
+      clientRequestId: randomUUID(),
+      collectedDate: '2026-02-01',
+      amount,
+      method: 'bank_transfer',
+      ...extra,
+    }),
+    invoice: (milestoneId, body, as = 'accountant') =>
+      request(app.getHttpServer())
+        .post(`/accounting/milestones/${milestoneId}/invoices`)
+        .set(http(as))
+        .send(body),
+    collect: (milestoneId, body, as = 'accountant') =>
+      request(app.getHttpServer())
+        .post(`/accounting/milestones/${milestoneId}/collections`)
+        .set(http(as))
+        .send(body),
+    voidInvoice: (id, body = { reason: 'Wrong number' }, as = 'accountant') =>
+      request(app.getHttpServer())
+        .post(`/accounting/invoices/${id}/void`)
+        .set(http(as))
+        .send(body),
+    voidCollection: (
+      id,
+      body = { reason: 'Wrong amount' },
+      as = 'accountant',
+    ) =>
+      request(app.getHttpServer())
+        .post(`/accounting/collections/${id}/void`)
+        .set(http(as))
+        .send(body),
+    async funded({ amount, invoiced, status, owner }) {
+      const orderId = await harness.newOrder({ total: amount, status, owner });
+      const milestone = await harness.milestone(orderId, {
+        name: 'Đợt 1',
+        amount,
+        dueDate: '2031-06-30',
+      });
+      if (!invoiced) {
+        return { orderId, milestoneId: milestone.id, invoiceId: null };
+      }
+      const res = await harness
+        .invoice(
+          milestone.id,
+          harness.invoiceBody(invoiced, {
+            invoiceNo: harness.no(`INV-M${milestone.id}`),
+          }),
+        )
+        .expect(201);
+      return {
+        orderId,
+        milestoneId: milestone.id,
+        invoiceId: (res.body as { id: number }).id,
+      };
+    },
+    async sums(milestoneId) {
+      const [row]: Array<{ invoiced: string; collected: string }> =
+        await dataSource.query(
+          `SELECT
+             (SELECT COALESCE(SUM(amount), 0)::text FROM customer_invoices
+               WHERE milestone_id = $1 AND voided_at IS NULL AND is_deleted = false) AS invoiced,
+             (SELECT COALESCE(SUM(amount), 0)::text FROM customer_collections
+               WHERE milestone_id = $1 AND voided_at IS NULL AND is_deleted = false) AS collected`,
+          [milestoneId],
+        );
+      return row;
+    },
+    async children(milestoneId) {
+      return {
+        invoices: await dataSource.query(
+          `SELECT id, voided_at, voided_by, void_reason FROM customer_invoices
+            WHERE milestone_id = $1 ORDER BY id`,
+          [milestoneId],
+        ),
+        collections: await dataSource.query(
+          `SELECT id, voided_at, voided_by, void_reason FROM customer_collections
+            WHERE milestone_id = $1 ORDER BY id`,
+          [milestoneId],
+        ),
+      };
+    },
+    actorId: (as) => actors[as].userId,
     async withGrant(as, permission, run) {
       const actor = actors[as];
       const before = actor.permissions;
@@ -236,6 +378,14 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
     async close() {
       await app.close();
       if (orderIds.length > 0) {
+        await dataSource.query(
+          `DELETE FROM customer_collections WHERE order_id = ANY($1)`,
+          [orderIds],
+        );
+        await dataSource.query(
+          `DELETE FROM customer_invoices WHERE order_id = ANY($1)`,
+          [orderIds],
+        );
         await dataSource.query(
           `DELETE FROM payment_milestones WHERE order_id = ANY($1)`,
           [orderIds],

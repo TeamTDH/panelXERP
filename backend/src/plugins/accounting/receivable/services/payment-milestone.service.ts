@@ -11,16 +11,14 @@ import {
   CreatePaymentMilestoneDto,
   UpdatePaymentMilestoneDto,
 } from '@plugins/accounting/receivable/dto/payment-milestone.dto';
+import { milestoneFigures } from '@plugins/accounting/receivable/services/milestone-figures';
 import {
   ORDER_NOT_FOUND,
   ReceivableAccess,
 } from '@plugins/accounting/receivable/services/receivable-access.service';
-import {
-  LockedFinanceOrder,
-  OrderFinancePort,
-} from '@plugins/sales/_shared/ports/order-finance.port';
 
 import type { AuthUserPayload } from '@kernel/core/auth/decorators/auth.decorators';
+import type { LockedFinanceOrder } from '@plugins/sales/_shared/ports/order-finance.port';
 
 export const MILESTONE_NOT_FOUND = 'Payment milestone not found';
 
@@ -66,7 +64,6 @@ export class PaymentMilestoneService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly access: ReceivableAccess,
-    private readonly orders: OrderFinancePort,
   ) {}
 
   async create(
@@ -130,6 +127,7 @@ export class PaymentMilestoneService {
           dto,
           await this.others(manager, orderId, id),
         );
+        await this.assertNotBelowInvoiced(manager, id, amount);
         set('percent', dto.percent ?? null);
         set('amount', amount.toFixed(0));
       }
@@ -147,6 +145,7 @@ export class PaymentMilestoneService {
     await this.dataSource.transaction(async (manager) => {
       await this.lockOrder(manager, actor, orderId, MILESTONE_NOT_FOUND);
       await this.lockMilestone(manager, id);
+      await this.assertNoLiveChildren(manager, id);
       await manager.query(
         `UPDATE payment_milestones
             SET is_deleted = true, deleted_at = NOW(), deleted_by = $2,
@@ -157,35 +156,30 @@ export class PaymentMilestoneService {
     });
   }
 
-  /**
-   * The order row, then scope (404), then the cancelled check (409). A milestone route passes its
-   * own message so a hidden milestone and a missing one cannot be told apart.
-   */
+  /** The order row, scope (404), then the cancelled check (409), with the milestone routes' 404. */
   private async lockOrder(
     manager: EntityManager,
     actor: AuthUserPayload,
     orderId: number,
     notFound = ORDER_NOT_FOUND,
   ): Promise<LockedFinanceOrder> {
-    const order = await this.orders.lockForFinance(manager, orderId);
-    if (!order) throw new NotFoundException(notFound);
-    await this.access.assertOrderVisible(manager, actor, orderId, notFound);
-    if (order.status === 'cancelled') {
-      throw new ConflictException(
-        `Order ${order.code} is cancelled and takes no payment milestone changes.`,
-      );
-    }
+    const order = await this.access.lockOrder(
+      manager,
+      actor,
+      orderId,
+      notFound,
+    );
+    this.access.assertNotCancelled(order, 'payment milestone changes');
     return order;
   }
 
-  /** The order a milestone belongs to, which never changes; 404 for an unknown one. */
-  private async orderOf(manager: EntityManager, id: number): Promise<number> {
-    const [row]: Array<{ order_id: number }> = await manager.query(
-      `SELECT order_id FROM payment_milestones WHERE id = $1 AND is_deleted = false`,
-      [id],
+  private orderOf(manager: EntityManager, id: number): Promise<number> {
+    return this.access.orderOf(
+      manager,
+      'payment_milestones',
+      id,
+      MILESTONE_NOT_FOUND,
     );
-    if (!row) throw new NotFoundException(MILESTONE_NOT_FOUND);
-    return row.order_id;
   }
 
   /** Re-reads the milestone `FOR UPDATE` under the order lock: a concurrent delete answers 404. */
@@ -198,6 +192,40 @@ export class PaymentMilestoneService {
       [id],
     );
     if (rows.length === 0) throw new NotFoundException(MILESTONE_NOT_FOUND);
+  }
+
+  /** An amount below what is already invoiced would leave the milestone over-invoiced: 409. */
+  private async assertNotBelowInvoiced(
+    manager: EntityManager,
+    id: number,
+    amount: Decimal,
+  ): Promise<void> {
+    const { invoiced } = await milestoneFigures(manager, id);
+    if (amount.lt(invoiced)) {
+      throw new ConflictException(
+        `The milestone amount cannot go below what is already invoiced (invoiced: ${invoiced.toFixed(0)})`,
+      );
+    }
+  }
+
+  /** A milestone with a live invoice or collection stays; only voided children let it go. */
+  private async assertNoLiveChildren(
+    manager: EntityManager,
+    id: number,
+  ): Promise<void> {
+    const rows: unknown[] = await manager.query(
+      `SELECT 1 FROM customer_invoices
+        WHERE milestone_id = $1 AND voided_at IS NULL AND is_deleted = false
+       UNION ALL
+       SELECT 1 FROM customer_collections
+        WHERE milestone_id = $1 AND voided_at IS NULL AND is_deleted = false`,
+      [id],
+    );
+    if (rows.length > 0) {
+      throw new ConflictException(
+        'The milestone has a live invoice or collection; void it first.',
+      );
+    }
   }
 
   /** Σ amounts and Σ percents of the order's live milestones, leaving `exceptId` out. */

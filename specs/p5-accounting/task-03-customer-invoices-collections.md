@@ -1,6 +1,6 @@
 # Task 03 — Customer invoices, collections and voids with the balance rules
 
-Status: pending
+Status: done
 
 ## Outcome
 An accountant records the customer invoices issued (number, date, amount) and the collections received (date, amount, method, note) per milestone; the system refuses over-invoicing and collecting more than the remaining balance; any of them can be voided with a reason; milestone edit/delete now respect live invoices and collections.
@@ -45,4 +45,25 @@ An accountant records the customer invoices issued (number, date, amount) and th
 On a failed Step or Verification Plan run: stop; do not widen scope, change the Command, or weaken a test; record observed versus expected; repair only the cited cause; after three failed rounds, stop and ask the user.
 
 ## Receipt
-<!-- Fill only after execution; see canonical form below. -->
+
+Verification: PASS
+Command: docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/customer-invoice.service.spec.ts && test -f src/plugins/accounting/receivable/services/customer-collection.service.spec.ts && test -f src/plugins/accounting/receivable/services/receivable-balance-race.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations"
+Exit: 0
+Base: 62e4042a9545f7d7687c3f01d0f41398852d5a45
+Head: 3da9736949d22b7ec1c7ab1e60351fab4250526f07c01e3f6e09a1bd6a38a4d9
+```text
+$ docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/customer-invoice.service.spec.ts && test -f src/plugins/accounting/receivable/services/customer-collection.service.spec.ts && test -f src/plugins/accounting/receivable/services/receivable-balance-race.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations"
+No migrations are pending
+[seed-runner] All seeds completed.
+PASS src/plugins/accounting/receivable/services/customer-invoice.service.spec.ts
+PASS src/plugins/accounting/receivable/services/customer-collection.service.spec.ts
+PASS src/plugins/accounting/receivable/services/receivable-balance-race.spec.ts
+PASS src/plugins/accounting/receivable/services/payment-milestone.service.spec.ts
+PASS src/plugins/accounting/receivable/receivable.controller.spec.ts
+PASS src/kernel/core/database/soft-delete-unique-index.spec.ts
+PASS src/kernel/core/database/seeds/seed-roles.panel.spec.ts
+Test Suites: 14 passed, 14 total
+Tests:       249 passed, 249 total
+Migration filename check passed (59 files).
+BACKEND_EXIT=0
+```

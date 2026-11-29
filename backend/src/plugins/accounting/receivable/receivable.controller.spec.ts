@@ -55,6 +55,51 @@ describeWithDatabase('Receivable routes (real Postgres)', () => {
     });
   });
 
+  describe.each(refused)('%s on the invoice and collection routes', (actor) => {
+    it('is refused on all four (403) and nothing is written or voided', async () => {
+      const { milestoneId, invoiceId } = await d.funded({
+        amount: 1_000_000,
+        invoiced: 1_000_000,
+      });
+      const collected = await d
+        .collect(milestoneId, d.collectionBody(1000))
+        .expect(201);
+      const collectionId = (collected.body as { id: number }).id;
+
+      await d.invoice(milestoneId, d.invoiceBody(1000), actor).expect(403);
+      await d.voidInvoice(invoiceId as number, undefined, actor).expect(403);
+      await d.collect(milestoneId, d.collectionBody(1000), actor).expect(403);
+      await d.voidCollection(collectionId, undefined, actor).expect(403);
+
+      const children = await d.children(milestoneId);
+      expect(children.invoices).toMatchObject([{ voided_at: null }]);
+      expect(children.collections).toMatchObject([{ voided_at: null }]);
+    });
+  });
+
+  describe.each(allowed)('%s on the invoice and collection routes', (actor) => {
+    it('records and voids an invoice and a collection', async () => {
+      const { milestoneId } = await d.funded({ amount: 1_000_000 });
+
+      const invoice = await d
+        .invoice(milestoneId, d.invoiceBody(1_000_000), actor)
+        .expect(201);
+      const collection = await d
+        .collect(milestoneId, d.collectionBody(1000), actor)
+        .expect(201);
+      await d
+        .voidCollection(
+          (collection.body as { id: number }).id,
+          undefined,
+          actor,
+        )
+        .expect(200);
+      await d
+        .voidInvoice((invoice.body as { id: number }).id, undefined, actor)
+        .expect(200);
+    });
+  });
+
   describe.each(allowed)('%s', (actor) => {
     it('creates, edits and deletes a milestone', async () => {
       const orderId = await d.newOrder();
