@@ -3914,13 +3914,93 @@ export interface paths {
         post?: never;
         /**
          * Delete a payment milestone
-         * @description A soft delete: the row stays and leaves every sum.
+         * @description A soft delete: the row stays and leaves every sum. Refused while it has a live invoice or collection.
          */
         delete: operations["ReceivableController_remove"];
         options?: never;
         head?: never;
         /** Edit a payment milestone */
         patch: operations["ReceivableController_update"];
+        trace?: never;
+    };
+    "/api/v1/accounting/milestones/{id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a customer invoice against a milestone
+         * @description Number (unique among live invoices, any case), date not after today, whole-dong amount within what the milestone has left to invoice.
+         */
+        post: operations["ReceivableController_createInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/invoices/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void a customer invoice
+         * @description The row stays with its reason and leaves every sum; allowed on a cancelled order.
+         */
+        post: operations["ReceivableController_voidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/milestones/{id}/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a collection against a milestone
+         * @description Never more than the milestone has invoiced and not yet collected. The first call answers 201; a retry with the same clientRequestId and body answers 200 with the first record.
+         */
+        post: operations["ReceivableController_createCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/collections/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void a collection
+         * @description Always allowed, once: the row stays with its reason and the balance reopens.
+         */
+        post: operations["ReceivableController_voidCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -4872,6 +4952,43 @@ export interface components {
              * @example 2026-12-31
              */
             dueDate?: string;
+        };
+        CreateCustomerInvoiceDto: {
+            /** @example INV-0001 */
+            invoiceNo: string;
+            /**
+             * @description Not after today
+             * @example 2026-12-01
+             */
+            invoiceDate: string;
+            /**
+             * @description Whole dong, at least 1
+             * @example 500000
+             */
+            amount: number;
+        };
+        VoidEntryDto: {
+            reason: string;
+        };
+        CreateCustomerCollectionDto: {
+            /**
+             * Format: uuid
+             * @description One per submission: a retry with the same id stores one row
+             */
+            clientRequestId: string;
+            /**
+             * @description Not after today
+             * @example 2026-12-05
+             */
+            collectedDate: string;
+            /**
+             * @description Whole dong, at least 1
+             * @example 400000
+             */
+            amount: number;
+            /** @enum {string} */
+            method: "cash" | "bank_transfer" | "other";
+            note?: string;
         };
     };
     responses: never;
@@ -14046,7 +14163,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The order is cancelled */
+            /** @description The order is cancelled, or the milestone has live children */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14098,7 +14215,222 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The order is cancelled, or the milestones exceed its total */
+            /** @description The order is cancelled, the milestones exceed its total, or the amount is below what is invoiced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_createInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomerInvoiceDto"];
+            };
+        };
+        responses: {
+            /** @description The invoice */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value out of bounds, or a future date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such milestone in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is cancelled, the number is taken, or the amount exceeds what is left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_voidInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidEntryDto"];
+            };
+        };
+        responses: {
+            /** @description The voided invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reason missing or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such invoice in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already void, or collections would exceed what remains invoiced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_createCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomerCollectionDto"];
+            };
+        };
+        responses: {
+            /** @description A retry: the first record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The collection */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value out of bounds, or a date out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such milestone in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is cancelled, the amount exceeds the remaining balance, or the request id is used with another body */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_voidCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidEntryDto"];
+            };
+        };
+        responses: {
+            /** @description The voided collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reason missing or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such collection in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already void */
             409: {
                 headers: {
                     [name: string]: unknown;

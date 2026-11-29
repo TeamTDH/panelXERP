@@ -7340,12 +7340,12 @@ paths:
         '404':
           description: No such milestone in the caller’s scope
         '409':
-          description: The order is cancelled, or the milestones exceed its total
+          description: The order is cancelled, the milestones exceed its total, or the amount is below what is invoiced
       security: *ref_81
       summary: Edit a payment milestone
       tags: *ref_82
     delete:
-      description: 'A soft delete: the row stays and leaves every sum.'
+      description: 'A soft delete: the row stays and leaves every sum. Refused while it has a live invoice or collection.'
       operationId: ReceivableController_remove
       parameters:
         - name: id
@@ -7361,9 +7361,137 @@ paths:
         '404':
           description: No such milestone in the caller’s scope
         '409':
-          description: The order is cancelled
+          description: The order is cancelled, or the milestone has live children
       security: *ref_81
       summary: Delete a payment milestone
+      tags: *ref_82
+  /api/v1/accounting/milestones/{id}/invoices:
+    post:
+      description: >-
+        Number (unique among live invoices, any case), date not after today, whole-dong amount within what the milestone
+        has left to invoice.
+      operationId: ReceivableController_createInvoice
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerInvoiceDto'
+      responses:
+        '201':
+          description: The invoice
+        '400':
+          description: A value out of bounds, or a future date
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such milestone in the caller’s scope
+        '409':
+          description: The order is cancelled, the number is taken, or the amount exceeds what is left
+      security: *ref_81
+      summary: Record a customer invoice against a milestone
+      tags: *ref_82
+  /api/v1/accounting/invoices/{id}/void:
+    post:
+      description: The row stays with its reason and leaves every sum; allowed on a cancelled order.
+      operationId: ReceivableController_voidInvoice
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidEntryDto'
+      responses:
+        '200':
+          description: The voided invoice
+        '400':
+          description: Reason missing or too long
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such invoice in the caller’s scope
+        '409':
+          description: Already void, or collections would exceed what remains invoiced
+      security: *ref_81
+      summary: Void a customer invoice
+      tags: *ref_82
+  /api/v1/accounting/milestones/{id}/collections:
+    post:
+      description: >-
+        Never more than the milestone has invoiced and not yet collected. The first call answers 201; a retry with the
+        same clientRequestId and body answers 200 with the first record.
+      operationId: ReceivableController_createCollection
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerCollectionDto'
+      responses:
+        '200':
+          description: 'A retry: the first record'
+        '201':
+          description: The collection
+        '400':
+          description: A value out of bounds, or a date out of range
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such milestone in the caller’s scope
+        '409':
+          description: >-
+            The order is cancelled, the amount exceeds the remaining balance, or the request id is used with another
+            body
+      security: *ref_81
+      summary: Record a collection against a milestone
+      tags: *ref_82
+  /api/v1/accounting/collections/{id}/void:
+    post:
+      description: 'Always allowed, once: the row stays with its reason and the balance reopens.'
+      operationId: ReceivableController_voidCollection
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidEntryDto'
+      responses:
+        '200':
+          description: The voided collection
+        '400':
+          description: Reason missing or too long
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such collection in the caller’s scope
+        '409':
+          description: Already void
+      security: *ref_81
+      summary: Void a collection
       tags: *ref_82
 info:
   title: panelXERP
@@ -9178,3 +9306,59 @@ components:
           type: string
           example: '2026-12-31'
           description: No lower bound
+    CreateCustomerInvoiceDto:
+      type: object
+      properties:
+        invoiceNo:
+          type: string
+          maxLength: 50
+          example: INV-0001
+        invoiceDate:
+          type: string
+          example: '2026-12-01'
+          description: Not after today
+        amount:
+          type: number
+          example: 500000
+          description: Whole dong, at least 1
+      required:
+        - invoiceNo
+        - invoiceDate
+        - amount
+    VoidEntryDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+      required:
+        - reason
+    CreateCustomerCollectionDto:
+      type: object
+      properties:
+        clientRequestId:
+          type: string
+          format: uuid
+          description: 'One per submission: a retry with the same id stores one row'
+        collectedDate:
+          type: string
+          example: '2026-12-05'
+          description: Not after today
+        amount:
+          type: number
+          example: 400000
+          description: Whole dong, at least 1
+        method:
+          type: string
+          enum:
+            - cash
+            - bank_transfer
+            - other
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - clientRequestId
+        - collectedDate
+        - amount
+        - method
