@@ -32,7 +32,6 @@ const PANEL_ROLES = [
  * is empty once its feature is built; until then `seedRoles` stores none of these scopes.
  */
 const PENDING_MODULES: Readonly<Record<string, string>> = {
-  receivable: 'p5-accounting task-02',
   payable: 'p5-accounting task-05',
 };
 

@@ -1,6 +1,6 @@
 # Task 02 — Accounting plugin and the payment milestones of an order
 
-Status: pending
+Status: done
 
 ## Outcome
 The `accounting` plugin is registered with feature `receivable`; an accountant (or director/admin) defines, edits and deletes the payment milestones of a sales order (name, percent or amount, due date) with whole-dong amounts, bounded by the order total; sales and other roles are refused per D-02/D-03.
@@ -44,4 +44,29 @@ The `accounting` plugin is registered with feature `receivable`; an accountant (
 On a failed Step or Verification Plan run: stop; do not widen scope, change the Command, or weaken a test; record observed versus expected; repair only the cited cause; after three failed rounds, stop and ask the user.
 
 ## Receipt
-<!-- Fill only after execution; see canonical form below. -->
+
+Verification: PASS
+Command: docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/payment-milestone.service.spec.ts && test -f src/plugins/accounting/receivable/services/payment-milestone-race.spec.ts && test -f src/plugins/accounting/receivable/receivable.controller.spec.ts && test -f src/plugins/sales/_shared/ports/order-finance.port.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/sales/_shared src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts src/kernel/platform && npm run validate:migrations" && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v "$(pwd -W)/backend:/backend:ro" frontend npx vitest run src/kernel/langs/tests/permission-labels.test.ts && docker compose exec -T postgres sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -tAc \"select count(*) from roles where (code in ('sales','salesManager') and not permissions ? 'receivable:read') or (code = 'accountant' and not permissions ? 'receivable:*')\""
+Exit: 0
+Base: c28496bda4b2d2b2089478d61b07497746018053
+Head: 7d214a384504dded3087470ca1d80f5d9aa4f29afad2b5b43330678c1b4c9b40
+```text
+$ docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/payment-milestone.service.spec.ts && test -f src/plugins/accounting/receivable/services/payment-milestone-race.spec.ts && test -f src/plugins/accounting/receivable/receivable.controller.spec.ts && test -f src/plugins/sales/_shared/ports/order-finance.port.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/sales/_shared src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts src/kernel/platform && npm run validate:migrations" && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v "$(pwd -W)/backend:/backend:ro" frontend npx vitest run src/kernel/langs/tests/permission-labels.test.ts && docker compose exec -T postgres sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -tAc \"select count(*) from roles where (code in ('sales','salesManager') and not permissions ? 'receivable:read') or (code = 'accountant' and not permissions ? 'receivable:*')\""
+No migrations are pending
+[seed-runner] All seeds completed.
+PASS src/plugins/accounting/receivable/receivable.controller.spec.ts
+PASS src/plugins/accounting/receivable/services/payment-milestone.service.spec.ts
+PASS src/plugins/accounting/receivable/services/payment-milestone-race.spec.ts
+PASS src/plugins/accounting/accounting.plugin.spec.ts
+PASS src/plugins/sales/_shared/ports/order-finance.port.spec.ts
+PASS src/kernel/core/database/seeds/seed-roles.panel.spec.ts
+PASS src/kernel/core/database/soft-delete-unique-index.spec.ts
+Test Suites: 19 passed, 19 total
+Tests:       262 passed, 262 total
+Migration filename check passed (58 files).
+BACKEND_EXIT=0
+ Test Files  1 passed (1)
+VITEST_EXIT=0
+0
+PSQL_EXIT=0
+```

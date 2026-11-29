@@ -10,6 +10,7 @@ import {
   parseEnabledPluginNames,
 } from '@kernel/platform/plugins/resolve-enabled-plugins';
 
+import { accountingPlugin } from '@plugins/accounting/accounting.plugin';
 import { catalogPlugin } from '@plugins/catalog/catalog.plugin';
 import { crmPlugin } from '@plugins/crm/crm.plugin';
 import { deliveryPlugin } from '@plugins/delivery/delivery.plugin';
@@ -28,6 +29,7 @@ export const PLUGIN_CATALOG: ErpPlugin[] = [
   inventoryPlugin,
   productionPlugin,
   deliveryPlugin,
+  accountingPlugin,
 ];
 
 const defaultPluginNames = PLUGIN_CATALOG.map((plugin) => plugin.name);

@@ -5,6 +5,7 @@ import { AuditModule } from '@kernel/core/audit/audit.module';
 import { User } from '@kernel/core/users/entities/user.entity';
 
 import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
+import { OrderFinancePort } from '@plugins/sales/_shared/ports/order-finance.port';
 import { OrderLifecycleRegistry } from '@plugins/sales/_shared/ports/order-lifecycle-registry';
 import { OrderMaterialReadPort } from '@plugins/sales/_shared/ports/order-material-read.port';
 import { OrderProductionPort } from '@plugins/sales/_shared/ports/order-production.port';
@@ -22,6 +23,7 @@ import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-look
   providers: [
     RequestStatusPort,
     EstimateReadPort,
+    OrderFinancePort,
     OrderLifecycleRegistry,
     OrderMaterialReadPort,
     OrderProductionPort,
@@ -32,6 +34,7 @@ import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-look
   exports: [
     RequestStatusPort,
     EstimateReadPort,
+    OrderFinancePort,
     OrderLifecycleRegistry,
     OrderMaterialReadPort,
     OrderProductionPort,

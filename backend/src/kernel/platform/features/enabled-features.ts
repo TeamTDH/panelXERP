@@ -6,6 +6,7 @@ import {
 } from '@kernel/platform/features/resolve-enabled-features';
 import { ENABLED_PLUGINS } from '@kernel/platform/plugins/enabled-plugins';
 
+import { ACCOUNTING_FEATURES } from '@plugins/accounting/accounting.features';
 import { CATALOG_FEATURES } from '@plugins/catalog/catalog.features';
 import { CRM_FEATURES } from '@plugins/crm/crm.features';
 import { DELIVERY_FEATURES } from '@plugins/delivery/delivery.features';
@@ -29,6 +30,7 @@ const FEATURE_CATALOG: ErpFeature[] = [
   ...INVENTORY_FEATURES,
   ...PRODUCTION_FEATURES,
   ...DELIVERY_FEATURES,
+  ...ACCOUNTING_FEATURES,
 ];
 
 function resolveGlobalEnabledFeatures(): ErpFeature[] {
