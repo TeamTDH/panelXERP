@@ -3101,6 +3101,52 @@ paths:
       security: *ref_27
       summary: Remove a BOM line from the draft
       tags: *ref_28
+  /api/v1/sales/estimates/{id}/bom-lines/{lineId}/verify:
+    patch:
+      description: >-
+        The engineer’s check of a line an AI run chose. Idempotent; a manual line is left as it is. Returns the whole
+        revision.
+      operationId: EstimateController_verifyBomLine
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: lineId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Line verified
+        '404':
+          description: Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer)
+        '409':
+          description: The revision is submitted or superseded and read-only
+      security: *ref_27
+      summary: Verify one AI-chosen BOM line of the draft
+      tags: *ref_28
+  /api/v1/sales/estimates/{id}/verify:
+    post:
+      operationId: EstimateController_verifyAll
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Lines verified
+        '404':
+          description: Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer)
+        '409':
+          description: The revision is submitted or superseded and read-only
+      security: *ref_27
+      summary: Verify every AI-chosen BOM line of the draft
+      tags: *ref_28
   /api/v1/sales/estimates/{id}/bom-lines/{lineId}/unit-cost:
     patch:
       description: Sales prices the revision the engineer submitted. Returns the whole revision with recomputed totals.
@@ -3242,6 +3288,55 @@ paths:
       security: *ref_27
       summary: Remove a cost line from the submitted revision
       tags: *ref_28
+  /api/v1/sales/estimates/ai-prefill:
+    post:
+      description: >-
+        Queues a background run that reads the request, its attachments and its project template and writes an AI draft
+        estimate. Only Sales, a sales manager or the director may start one.
+      operationId: EstimateAiController_trigger
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiPrefillDto'
+      responses:
+        '202':
+          description: 'Run queued: `{ runId }`'
+        '403':
+          description: 'Forbidden: needs estimate:ai_prefill and a sales role'
+        '404':
+          description: Request not found or out of scope
+        '409':
+          description: Request not eligible, a run already active, or the catalog is too large
+        '429':
+          description: Daily run limit reached
+        '503':
+          description: AI is not configured
+      security: &ref_29
+        - bearer: []
+      summary: Fill an estimate draft from a request with AI
+      tags: &ref_30
+        - sales/estimates
+  /api/v1/sales/estimates/ai-prefill/{runId}:
+    get:
+      description: Status, the typed error of a failed run, the estimate it made and its summary.
+      operationId: EstimateAiController_getRun
+      parameters:
+        - name: runId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Run state
+        '404':
+          description: Run not found or out of scope
+      security: *ref_29
+      summary: Get the state of an AI run
+      tags: *ref_30
   /api/v1/sales/quotations:
     get:
       description: >-
@@ -3321,10 +3416,10 @@ paths:
           description: Paginated quotation list
         '403':
           description: Forbidden — requires quotation:read
-      security: &ref_29
+      security: &ref_31
         - bearer: []
       summary: List quotations
-      tags: &ref_30
+      tags: &ref_32
         - sales/quotations
     post:
       description: >-
@@ -3348,9 +3443,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: No submitted estimate, not the latest revision, request not estimated, or a quotation exists
-      security: *ref_29
+      security: *ref_31
       summary: Quote an estimated request
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}:
     get:
       description: >-
@@ -3374,9 +3469,9 @@ paths:
           description: Quotation found
         '404':
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
-      security: *ref_29
+      security: *ref_31
       summary: Get a quotation with one version
-      tags: *ref_30
+      tags: *ref_32
     patch:
       description: >-
         Only what the body names changes; margins are per line (0–1000%), the discount a percent (0–100) or an amount
@@ -3406,9 +3501,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: The latest version is not a draft
-      security: *ref_29
+      security: *ref_31
       summary: Set margins, discount, VAT and terms of the draft version
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/revise:
     post:
       description: >-
@@ -3430,9 +3525,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: The latest version is a draft, confirmed, cancelled or closed, or changed meanwhile
-      security: *ref_29
+      security: *ref_31
       summary: Revise the quotation
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/refresh-estimate:
     post:
       description: >-
@@ -3455,9 +3550,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: The latest version is not a draft, or no estimate is submitted
-      security: *ref_29
+      security: *ref_31
       summary: Update the draft from the latest submitted estimate
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/submit:
     post:
       description: >-
@@ -3479,9 +3574,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not a draft, or the estimate was revised since
-      security: *ref_29
+      security: *ref_31
       summary: Submit the draft for approval
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/approve:
     post:
       description: >-
@@ -3503,9 +3598,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not pending approval
-      security: *ref_29
+      security: *ref_31
       summary: Approve the version
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/reject:
     post:
       description: >-
@@ -3533,9 +3628,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not pending approval
-      security: *ref_29
+      security: *ref_31
       summary: Reject the version
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/confirm:
     post:
       description: approved → customer_confirmed; any other status answers 409.
@@ -3555,9 +3650,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not approved
-      security: *ref_29
+      security: *ref_31
       summary: Record that the customer accepted
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/cancel:
     post:
       description: >-
@@ -3585,9 +3680,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Confirmed, cancelled or closed, or the request cannot be lost
-      security: *ref_29
+      security: *ref_31
       summary: Cancel the quotation
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/feedback:
     get:
       description: 'Newest first: date, channel, content and who recorded it.'
@@ -3603,9 +3698,9 @@ paths:
           description: The feedback log
         '404':
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
-      security: *ref_29
+      security: *ref_31
       summary: List the customer feedback of a quotation
-      tags: *ref_30
+      tags: *ref_32
     post:
       description: Appends one entry to the feedback log of the quotation.
       operationId: QuotationController_addFeedback
@@ -3628,9 +3723,9 @@ paths:
           description: Forbidden — requires quotation:update
         '404':
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
-      security: *ref_29
+      security: *ref_31
       summary: Record what the customer answered
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/export.xlsx:
     get:
       description: The BẢNG CHÀO GIÁ sheet of the approved or customer-confirmed newest version, in the company layout.
@@ -3650,9 +3745,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not approved or confirmed
-      security: *ref_29
+      security: *ref_31
       summary: Download the customer-facing quotation as .xlsx
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/quotations/{id}/export.pdf:
     get:
       description: The BẢNG CHÀO GIÁ sheet of the approved or customer-confirmed newest version, in the company layout.
@@ -3672,9 +3767,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the quotations of requests they own)
         '409':
           description: Not approved or confirmed
-      security: *ref_29
+      security: *ref_31
       summary: Download the customer-facing quotation as PDF
-      tags: *ref_30
+      tags: *ref_32
   /api/v1/sales/orders:
     get:
       description: >-
@@ -3750,10 +3845,10 @@ paths:
           description: Paginated order list
         '403':
           description: Forbidden — requires order:read
-      security: &ref_31
+      security: &ref_33
         - bearer: []
       summary: List orders
-      tags: &ref_32
+      tags: &ref_34
         - sales/orders
     post:
       description: >-
@@ -3778,9 +3873,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the orders of requests they own)
         '409':
           description: Not customer-confirmed, or the quotation already has an order
-      security: *ref_31
+      security: *ref_33
       summary: Convert a confirmed quotation into an order
-      tags: *ref_32
+      tags: *ref_34
   /api/v1/sales/orders/{id}:
     get:
       description: >-
@@ -3798,9 +3893,9 @@ paths:
           description: Order found
         '404':
           description: Not found, or outside the caller’s data scope (a Sales actor reads the orders of requests they own)
-      security: *ref_31
+      security: *ref_33
       summary: Get an order
-      tags: *ref_32
+      tags: *ref_34
     patch:
       description: Only while the order is open; lines, prices, totals and snapshots are never editable.
       operationId: OrderController_update
@@ -3825,9 +3920,9 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the orders of requests they own)
         '409':
           description: The order is not open
-      security: *ref_31
+      security: *ref_33
       summary: Edit the contract number, contract date and delivery date
-      tags: *ref_32
+      tags: *ref_34
   /api/v1/sales/orders/{id}/cancel:
     post:
       description: >-
@@ -3855,9 +3950,186 @@ paths:
           description: Not found, or outside the caller’s data scope (a Sales actor reads the orders of requests they own)
         '409':
           description: The order is not open
-      security: *ref_31
+      security: *ref_33
       summary: Cancel the order
-      tags: *ref_32
+      tags: *ref_34
+  /api/v1/sales/quotation-templates:
+    get:
+      description: Paginated; filter by active state. The keyword matches the code or the name.
+      operationId: TemplateController_findAll
+      parameters:
+        - name: page
+          required: false
+          in: query
+          description: Page number
+          schema:
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          description: Items per page
+          schema:
+            default: 25
+            type: number
+        - name: search
+          required: false
+          in: query
+          description: Search keyword
+          schema:
+            type: string
+        - name: searchClassifications
+          required: false
+          in: query
+          description: Enum values whose translated label matched the keyword
+          schema:
+            type: array
+            items:
+              type: string
+        - name: columnFilters
+          required: false
+          in: query
+          description: JSON map of column key to selected values, e.g. {"classification":["mechanical"]}
+          schema:
+            type: string
+        - name: isActive
+          required: false
+          in: query
+          description: Only active or only inactive templates
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Paginated template list
+        '403':
+          description: Forbidden — requires quotation_template:read
+      security: &ref_35
+        - bearer: []
+      summary: List quotation templates
+      tags: &ref_36
+        - sales/quotation-templates
+    post:
+      description: Code (TPL_xxxx) must be unique among live templates; panel tags unique within the template.
+      operationId: TemplateController_create
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuotationTemplateDto'
+      responses:
+        '201':
+          description: Template created
+        '400':
+          description: Validation error, or a line names an item that is not live
+        '403':
+          description: Forbidden — requires quotation_template:create
+        '409':
+          description: Duplicate code or panel tag
+      security: *ref_35
+      summary: Create a template
+      tags: *ref_36
+  /api/v1/sales/quotation-templates/{id}:
+    get:
+      description: Each line carries the code, name, brand and unit of its item.
+      operationId: TemplateController_findOne
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Template found
+        '404':
+          description: Template not found.
+      security: *ref_35
+      summary: Get a template with its panels and lines
+      tags: *ref_36
+    patch:
+      description: The code is immutable. When `panels` is sent it replaces every panel and line in one transaction.
+      operationId: TemplateController_update
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateQuotationTemplateDto'
+      responses:
+        '200':
+          description: Template updated
+        '400':
+          description: Validation error, or a line names an item that is not live
+        '403':
+          description: Forbidden — requires quotation_template:update
+        '404':
+          description: Template not found.
+        '409':
+          description: Duplicate panel tag
+      security: *ref_35
+      summary: Update a template
+      tags: *ref_36
+    delete:
+      operationId: TemplateController_remove
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Template soft-deleted
+        '403':
+          description: Forbidden — requires quotation_template:delete
+        '404':
+          description: Template not found.
+      security: *ref_35
+      summary: Soft-delete a template
+      tags: *ref_36
+  /api/v1/sales/quotation-templates/{id}/deactivate:
+    post:
+      description: An inactive template can no longer be picked by a project.
+      operationId: TemplateController_deactivate
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Template deactivated
+        '404':
+          description: Template not found.
+      security: *ref_35
+      summary: Deactivate a template
+      tags: *ref_36
+  /api/v1/sales/quotation-templates/{id}/activate:
+    post:
+      operationId: TemplateController_activate
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Template activated
+        '404':
+          description: Template not found.
+      security: *ref_35
+      summary: Activate a template
+      tags: *ref_36
   /api/v1/inventory/suppliers:
     get:
       description: Paginated supplier list with search and column filters.
@@ -3916,10 +4188,10 @@ paths:
           description: Paginated supplier list
         '403':
           description: Forbidden — requires supplier:read
-      security: &ref_33
+      security: &ref_37
         - bearer: []
       summary: List suppliers
-      tags: &ref_34
+      tags: &ref_38
         - inventory/suppliers
     post:
       description: Code must be unique among active suppliers, in any case.
@@ -3940,9 +4212,9 @@ paths:
           description: Forbidden — requires supplier:create
         '409':
           description: Duplicate supplier code
-      security: *ref_33
+      security: *ref_37
       summary: Create supplier
-      tags: *ref_34
+      tags: *ref_38
   /api/v1/inventory/suppliers/column-values:
     get:
       description: >-
@@ -4006,9 +4278,9 @@ paths:
           description: Unauthorized
         '403':
           description: Forbidden — requires supplier:read
-      security: *ref_33
+      security: *ref_37
       summary: List distinct values of one filterable supplier column
-      tags: *ref_34
+      tags: *ref_38
   /api/v1/inventory/suppliers/{id}:
     get:
       operationId: SupplierController_findOne
@@ -4023,9 +4295,9 @@ paths:
           description: Supplier found
         '404':
           description: Not found or soft-deleted
-      security: *ref_33
+      security: *ref_37
       summary: Get supplier by ID
-      tags: *ref_34
+      tags: *ref_38
     patch:
       operationId: SupplierController_update
       parameters:
@@ -4049,9 +4321,9 @@ paths:
           description: Supplier not found
         '409':
           description: Duplicate supplier code
-      security: *ref_33
+      security: *ref_37
       summary: Update supplier
-      tags: *ref_34
+      tags: *ref_38
     delete:
       description: Refused with 409 while any purchasing document references the supplier.
       operationId: SupplierController_remove
@@ -4070,9 +4342,9 @@ paths:
           description: Supplier not found
         '409':
           description: Supplier is referenced by a document
-      security: *ref_33
+      security: *ref_37
       summary: Soft-delete supplier
-      tags: *ref_34
+      tags: *ref_38
   /api/v1/inventory/suppliers/bulk-delete:
     post:
       description: >-
@@ -4095,9 +4367,9 @@ paths:
           description: Unauthorized
         '403':
           description: Forbidden — requires supplier:delete
-      security: *ref_33
+      security: *ref_37
       summary: Soft-delete selected suppliers
-      tags: *ref_34
+      tags: *ref_38
   /api/v1/inventory/stock:
     get:
       description: >-
@@ -4156,10 +4428,10 @@ paths:
           description: Paginated stock list
         '403':
           description: Forbidden — requires stock:read
-      security: &ref_35
+      security: &ref_39
         - bearer: []
       summary: List stock
-      tags: &ref_36
+      tags: &ref_40
         - inventory/stock
   /api/v1/inventory/stock/availability:
     get:
@@ -4182,9 +4454,9 @@ paths:
           description: itemIds missing or over 500
         '403':
           description: Forbidden — requires stock:availability
-      security: *ref_35
+      security: *ref_39
       summary: Stock availability of items
-      tags: *ref_36
+      tags: *ref_40
   /api/v1/inventory/stock/{itemId}/movements:
     get:
       description: Newest first. Unit cost, value, reference value and average cost only with purchase_price:read.
@@ -4230,9 +4502,9 @@ paths:
           description: Forbidden — requires stock:ledger
         '404':
           description: Item not found or deleted
-      security: *ref_35
+      security: *ref_39
       summary: List the stock movements of an item
-      tags: *ref_36
+      tags: *ref_40
   /api/v1/inventory/purchase-orders:
     get:
       description: VAT rate, unit prices, amounts and totals only with purchase_price:read.
@@ -4296,10 +4568,10 @@ paths:
           description: Paginated purchase orders
         '403':
           description: Forbidden — requires purchase_order:read
-      security: &ref_37
+      security: &ref_41
         - bearer: []
       summary: List purchase orders
-      tags: &ref_38
+      tags: &ref_42
         - inventory/purchase-orders
     post:
       operationId: PurchaseOrderController_create
@@ -4319,9 +4591,9 @@ paths:
           description: Supplier or item not found
         '409':
           description: Supplier inactive or item deleted
-      security: *ref_37
+      security: *ref_41
       summary: Create a draft purchase order
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}:
     get:
       description: VAT rate, unit prices, amounts and totals only with purchase_price:read.
@@ -4337,9 +4609,9 @@ paths:
           description: Purchase order
         '404':
           description: Not found
-      security: *ref_37
+      security: *ref_41
       summary: Get a purchase order with its lines and history
-      tags: *ref_38
+      tags: *ref_42
     patch:
       description: Lines, when given, replace every line. The editor can no longer approve the order.
       operationId: PurchaseOrderController_update
@@ -4360,9 +4632,9 @@ paths:
           description: Draft updated
         '409':
           description: Not a draft, or supplier/item unusable
-      security: *ref_37
+      security: *ref_41
       summary: Edit a draft
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/from-requests:
     post:
       description: >-
@@ -4383,9 +4655,9 @@ paths:
           description: Request line or supplier not found
         '409':
           description: More than remains, a cancelled request, or supplier/item unusable
-      security: *ref_37
+      security: *ref_41
       summary: Turn open purchase request lines into a draft order
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}/submit:
     post:
       operationId: PurchaseOrderController_submit
@@ -4400,9 +4672,9 @@ paths:
           description: Pending approval
         '409':
           description: Not a draft, or no lines
-      security: *ref_37
+      security: *ref_41
       summary: Submit a draft for approval
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}/approve:
     post:
       description: Refused to its creator, its submitter and anyone who edited it.
@@ -4420,9 +4692,9 @@ paths:
           description: The actor took part in the order
         '409':
           description: Not pending approval
-      security: *ref_37
+      security: *ref_41
       summary: Approve a submitted order
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}/reject:
     post:
       description: The reason is kept in the order history.
@@ -4446,9 +4718,9 @@ paths:
           description: The actor took part in the order
         '409':
           description: Not pending approval
-      security: *ref_37
+      security: *ref_41
       summary: Reject a submitted order back to draft
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}/cancel:
     post:
       operationId: PurchaseOrderController_cancel
@@ -4469,9 +4741,9 @@ paths:
           description: Cancelled
         '409':
           description: Wrong status or goods received
-      security: *ref_37
+      security: *ref_41
       summary: Cancel an order nothing was received on
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/purchase-orders/{id}/close:
     post:
       operationId: PurchaseOrderController_close
@@ -4492,9 +4764,9 @@ paths:
           description: Closed
         '409':
           description: Wrong status
-      security: *ref_37
+      security: *ref_41
       summary: Short-close an approved or partly received order
-      tags: *ref_38
+      tags: *ref_42
   /api/v1/inventory/materials/orders:
     get:
       description: >-
@@ -4558,10 +4830,10 @@ paths:
           description: Paginated orders
         '403':
           description: Forbidden — requires material:read
-      security: &ref_39
+      security: &ref_43
         - bearer: []
       summary: List orders with their material shortage
-      tags: &ref_40
+      tags: &ref_44
         - inventory/materials
   /api/v1/inventory/materials/orders/{orderId}/estimate-vs-actual:
     get:
@@ -4580,9 +4852,9 @@ paths:
           description: Estimate against actual
         '404':
           description: Not found or outside the actor’s scope
-      security: *ref_39
+      security: *ref_43
       summary: Estimate against actual material of one order
-      tags: *ref_40
+      tags: *ref_44
   /api/v1/inventory/materials/orders/{orderId}:
     get:
       description: >-
@@ -4600,9 +4872,9 @@ paths:
           description: Order material view
         '404':
           description: Not found or outside the actor’s scope
-      security: *ref_39
+      security: *ref_43
       summary: Material view of one order
-      tags: *ref_40
+      tags: *ref_44
   /api/v1/inventory/receipts:
     get:
       operationId: StockReceiptController_findAll
@@ -4652,10 +4924,10 @@ paths:
           description: Paginated stock receipts
         '403':
           description: Forbidden — requires stock_receipt:read
-      security: &ref_41
+      security: &ref_45
         - bearer: []
       summary: List stock receipts
-      tags: &ref_42
+      tags: &ref_46
         - inventory/receipts
     post:
       description: >-
@@ -4680,9 +4952,9 @@ paths:
           description: Purchase order not found
         '409':
           description: Order not approved or partly received, more than remains, or item deleted
-      security: *ref_41
+      security: *ref_45
       summary: Receive goods of an approved purchase order into stock
-      tags: *ref_42
+      tags: *ref_46
   /api/v1/inventory/receipts/{id}:
     get:
       description: Unit costs only with purchase_price:read.
@@ -4698,9 +4970,9 @@ paths:
           description: Stock receipt
         '404':
           description: Not found
-      security: *ref_41
+      security: *ref_45
       summary: Get a stock receipt with its lines
-      tags: *ref_42
+      tags: *ref_46
   /api/v1/inventory/issues:
     get:
       operationId: StockIssueController_findAll
@@ -4750,10 +5022,10 @@ paths:
           description: Paginated stock issues
         '403':
           description: Forbidden — requires stock_issue:read
-      security: &ref_43
+      security: &ref_47
         - bearer: []
       summary: List stock issues
-      tags: &ref_44
+      tags: &ref_48
         - inventory/issues
     post:
       description: >-
@@ -4778,9 +5050,9 @@ paths:
           description: Order or item not found
         '409':
           description: Order not open, not enough stock outside other orders’ reservations, or item deleted
-      security: *ref_43
+      security: *ref_47
       summary: Issue materials to an open order
-      tags: *ref_44
+      tags: *ref_48
   /api/v1/inventory/issues/{id}:
     get:
       description: Line unit costs and values only with purchase_price:read.
@@ -4796,9 +5068,9 @@ paths:
           description: Stock issue
         '404':
           description: Not found
-      security: *ref_43
+      security: *ref_47
       summary: Get a stock issue with its lines
-      tags: *ref_44
+      tags: *ref_48
   /api/v1/inventory/workshop-returns:
     get:
       operationId: WorkshopReturnController_findAll
@@ -4848,10 +5120,10 @@ paths:
           description: Paginated workshop returns
         '403':
           description: Forbidden — requires stock_return:read
-      security: &ref_45
+      security: &ref_49
         - bearer: []
       summary: List workshop returns
-      tags: &ref_46
+      tags: &ref_50
         - inventory/workshop-returns
     post:
       description: >-
@@ -4876,9 +5148,9 @@ paths:
           description: Order or item not found
         '409':
           description: Order neither open nor cancelled, or more than is out at the workshop
-      security: *ref_45
+      security: *ref_49
       summary: Take back what the workshop did not use
-      tags: *ref_46
+      tags: *ref_50
   /api/v1/inventory/workshop-returns/{id}:
     get:
       description: Line unit costs and values only with purchase_price:read.
@@ -4894,9 +5166,9 @@ paths:
           description: Workshop return
         '404':
           description: Not found
-      security: *ref_45
+      security: *ref_49
       summary: Get a workshop return with its lines
-      tags: *ref_46
+      tags: *ref_50
   /api/v1/inventory/supplier-returns:
     get:
       operationId: SupplierReturnController_findAll
@@ -4946,10 +5218,10 @@ paths:
           description: Paginated supplier returns
         '403':
           description: Forbidden — requires stock_return:read
-      security: &ref_47
+      security: &ref_51
         - bearer: []
       summary: List supplier returns
-      tags: &ref_48
+      tags: &ref_52
         - inventory/supplier-returns
     post:
       description: >-
@@ -4974,9 +5246,9 @@ paths:
           description: Purchase order not found
         '409':
           description: Nothing received on the order, more than received or on hand, or item deleted
-      security: *ref_47
+      security: *ref_51
       summary: Return received goods to the supplier
-      tags: *ref_48
+      tags: *ref_52
   /api/v1/inventory/supplier-returns/{id}:
     get:
       description: Unit costs, values and reference values only with purchase_price:read.
@@ -4992,9 +5264,9 @@ paths:
           description: Supplier return
         '404':
           description: Not found
-      security: *ref_47
+      security: *ref_51
       summary: Get a supplier return with its lines
-      tags: *ref_48
+      tags: *ref_52
   /api/v1/inventory/stocktakes:
     get:
       operationId: StocktakeController_findAll
@@ -5046,10 +5318,10 @@ paths:
       responses:
         '200':
           description: Paginated stock counts
-      security: &ref_49
+      security: &ref_53
         - bearer: []
       summary: List stock counts
-      tags: &ref_50
+      tags: &ref_54
         - inventory/stocktakes
     post:
       operationId: StocktakeController_create
@@ -5065,9 +5337,9 @@ paths:
           description: Count opened
         '409':
           description: Another count is still open
-      security: *ref_49
+      security: *ref_53
       summary: Open a count of the whole warehouse or one location
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}:
     get:
       description: >-
@@ -5085,9 +5357,9 @@ paths:
           description: Stock count
         '404':
           description: Not found
-      security: *ref_49
+      security: *ref_53
       summary: Get a stock count with its lines
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/scan:
     post:
       description: An item without a line gets one. Records the book quantity of the moment.
@@ -5111,9 +5383,9 @@ paths:
           description: Count or item not found
         '409':
           description: The count is not being counted
-      security: *ref_49
+      security: *ref_53
       summary: Count one more of a scanned item
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/lines/{itemId}:
     patch:
       operationId: StocktakeController_setCount
@@ -5141,9 +5413,9 @@ paths:
           description: Count or line not found
         '409':
           description: The count is not being counted
-      security: *ref_49
+      security: *ref_53
       summary: Set the counted quantity of an item on the count
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/submit:
     post:
       operationId: StocktakeController_submit
@@ -5158,9 +5430,9 @@ paths:
           description: Submitted
         '409':
           description: Not being counted
-      security: *ref_49
+      security: *ref_53
       summary: Submit a count for approval
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/approve:
     post:
       description: Refused to its creator, every submitter and every counter. A result below zero refuses the whole count.
@@ -5178,9 +5450,9 @@ paths:
           description: The actor took part in the count
         '409':
           description: Not submitted, or an item would go below zero
-      security: *ref_49
+      security: *ref_53
       summary: Approve a submitted count and post its differences
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/reject:
     post:
       operationId: StocktakeController_reject
@@ -5203,9 +5475,9 @@ paths:
           description: The actor took part in the count
         '409':
           description: Not submitted
-      security: *ref_49
+      security: *ref_53
       summary: Send a submitted count back to counting
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/stocktakes/{id}/cancel:
     post:
       operationId: StocktakeController_cancel
@@ -5226,9 +5498,9 @@ paths:
           description: Cancelled
         '409':
           description: Not open
-      security: *ref_49
+      security: *ref_53
       summary: Cancel an open count
-      tags: *ref_50
+      tags: *ref_54
   /api/v1/inventory/purchase-requests:
     get:
       operationId: PurchaseRequestController_findAll
@@ -5276,10 +5548,10 @@ paths:
       responses:
         '200':
           description: Paginated purchase requests
-      security: &ref_51
+      security: &ref_55
         - bearer: []
       summary: List purchase requests with what each line has been ordered
-      tags: &ref_52
+      tags: &ref_56
         - inventory/purchase-requests
     post:
       operationId: PurchaseRequestController_create
@@ -5297,9 +5569,9 @@ paths:
           description: Item not found
         '409':
           description: Item deleted
-      security: *ref_51
+      security: *ref_55
       summary: Raise a purchase request by hand
-      tags: *ref_52
+      tags: *ref_56
   /api/v1/inventory/purchase-requests/{id}:
     get:
       operationId: PurchaseRequestController_findOne
@@ -5314,9 +5586,9 @@ paths:
           description: Purchase request
         '404':
           description: Not found
-      security: *ref_51
+      security: *ref_55
       summary: Get a purchase request
-      tags: *ref_52
+      tags: *ref_56
     patch:
       description: Lines, when given, replace every line.
       operationId: PurchaseRequestController_update
@@ -5337,9 +5609,9 @@ paths:
           description: Request updated
         '409':
           description: Cancelled or already ordered
-      security: *ref_51
+      security: *ref_55
       summary: Edit a request nothing has been ordered on
-      tags: *ref_52
+      tags: *ref_56
   /api/v1/inventory/purchase-requests/from-order/{orderId}:
     post:
       description: >-
@@ -5359,9 +5631,9 @@ paths:
           description: Order not found or outside the reader’s scope
         '409':
           description: Nothing left to request
-      security: *ref_51
+      security: *ref_55
       summary: Request what an order is still short of
-      tags: *ref_52
+      tags: *ref_56
   /api/v1/inventory/purchase-requests/{id}/cancel:
     post:
       operationId: PurchaseRequestController_cancel
@@ -5382,9 +5654,9 @@ paths:
           description: Cancelled
         '409':
           description: Already cancelled or ordered
-      security: *ref_51
+      security: *ref_55
       summary: Cancel a request nothing has been ordered on
-      tags: *ref_52
+      tags: *ref_56
   /api/v1/production/orders:
     get:
       description: >-
@@ -5447,10 +5719,10 @@ paths:
           description: Paginated production orders
         '403':
           description: Forbidden — requires production_order:read
-      security: &ref_53
+      security: &ref_57
         - bearer: []
       summary: List production orders
-      tags: &ref_54
+      tags: &ref_58
         - production/orders
     post:
       description: One cabinet per panel ordered, coded <tag>-<n>, each with its six stages pending.
@@ -5469,9 +5741,9 @@ paths:
           description: Order not found
         '409':
           description: The order is not open or already has a production order
-      security: *ref_53
+      security: *ref_57
       summary: Create a draft production order for an open order
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/open-orders:
     get:
       description: Code, customer name and delivery date only.
@@ -5495,9 +5767,9 @@ paths:
           description: Open orders without production
         '403':
           description: Forbidden — requires production_order:create
-      security: *ref_53
+      security: *ref_57
       summary: List the open orders a production order can still be made for
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/technician-options:
     get:
       description: Active accounts holding the technician role.
@@ -5508,9 +5780,9 @@ paths:
           description: Technician options
         '403':
           description: Forbidden — requires production_order:update
-      security: *ref_53
+      security: *ref_57
       summary: List the accounts a cabinet may be assigned to
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/orders/{id}:
     get:
       description: A technician sees only the cabinets assigned to them.
@@ -5526,9 +5798,9 @@ paths:
           description: Production order
         '404':
           description: Not found, or outside the caller’s data scope
-      security: *ref_53
+      security: *ref_57
       summary: Get a production order with its cabinets and history
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/orders/{id}/shortage:
     get:
       description: Quantities only, as the material view computes them. Nothing here blocks a stage.
@@ -5544,9 +5816,9 @@ paths:
           description: Short items, possibly none
         '404':
           description: Not found, or outside the caller’s data scope
-      security: *ref_53
+      security: *ref_57
       summary: List the items the order is still short of
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/orders/{id}/units/{unitId}:
     patch:
       description: >-
@@ -5579,9 +5851,9 @@ paths:
           description: Production order or cabinet not found
         '409':
           description: Order completed or cancelled, or cabinet finished
-      security: *ref_53
+      security: *ref_57
       summary: Assign a technician and a planned end date to a cabinet
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/orders/{id}/release:
     post:
       description: >-
@@ -5601,9 +5873,9 @@ paths:
           description: Cabinets without a technician or a planned end date
         '409':
           description: Not a draft, or the sales order is no longer open
-      security: *ref_53
+      security: *ref_57
       summary: Release a draft to the workshop
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/orders/{id}/cancel:
     post:
       description: 'A released order gives the sales order back: it becomes open again. Stage history stays.'
@@ -5625,9 +5897,9 @@ paths:
           description: Cancelled
         '409':
           description: Already completed or cancelled
-      security: *ref_53
+      security: *ref_57
       summary: Cancel a draft or released production order
-      tags: *ref_54
+      tags: *ref_58
   /api/v1/production/units:
     get:
       description: >-
@@ -5696,10 +5968,10 @@ paths:
           description: Paginated cabinets
         '403':
           description: Forbidden — requires production_progress:read
-      security: &ref_55
+      security: &ref_59
         - bearer: []
       summary: List cabinets with the progress of their six stages
-      tags: &ref_56
+      tags: &ref_60
         - production/progress
   /api/v1/production/units/{id}:
     get:
@@ -5715,9 +5987,9 @@ paths:
           description: Cabinet
         '404':
           description: Not found, or outside the caller data scope
-      security: *ref_55
+      security: *ref_59
       summary: Get a cabinet with its six stages
-      tags: *ref_56
+      tags: *ref_60
   /api/v1/production/units/{id}/stages/{stage}/start:
     post:
       description: >-
@@ -5749,9 +6021,9 @@ paths:
           description: Cabinet not found or not yours
         '409':
           description: Previous stage not done, stage not pending, or order not released
-      security: *ref_55
+      security: *ref_59
       summary: Start a stage
-      tags: *ref_56
+      tags: *ref_60
   /api/v1/production/units/{id}/stages/{stage}/finish:
     post:
       description: The last finishing completes the production order and tells the production managers and the sales owner.
@@ -5781,9 +6053,9 @@ paths:
           description: Cabinet not found or not yours
         '409':
           description: Stage not in progress, or order not released
-      security: *ref_55
+      security: *ref_59
       summary: Finish a stage
-      tags: *ref_56
+      tags: *ref_60
   /api/v1/production/units/{id}/stages/{stage}/undo:
     post:
       description: >-
@@ -5819,9 +6091,9 @@ paths:
           description: Cabinet with its stages
         '409':
           description: Stage not done, next stage already started, or order not released
-      security: *ref_55
+      security: *ref_59
       summary: Take the latest finished stage back to in progress
-      tags: *ref_56
+      tags: *ref_60
   /api/v1/production/units/{id}/photos:
     get:
       operationId: UnitPhotoController_list
@@ -5836,10 +6108,10 @@ paths:
           description: Photos of every stage
         '404':
           description: Cabinet not found, or outside the caller data scope
-      security: &ref_57
+      security: &ref_61
         - bearer: []
       summary: List the photos of a cabinet, oldest first
-      tags: &ref_58
+      tags: &ref_62
         - production/progress
     post:
       description: >-
@@ -5890,9 +6162,9 @@ paths:
           description: Order not released
         '413':
           description: File larger than 10 MB
-      security: *ref_57
+      security: *ref_61
       summary: Attach a photo to a stage of a cabinet
-      tags: *ref_58
+      tags: *ref_62
   /api/v1/production/photos/{photoId}/content:
     get:
       description: Served with the content type stored at upload. Requires access to the cabinet.
@@ -5908,9 +6180,9 @@ paths:
           description: Image bytes
         '404':
           description: Photo not found, or outside the caller data scope
-      security: *ref_57
+      security: *ref_61
       summary: The image of a photo
-      tags: *ref_58
+      tags: *ref_62
   /api/v1/production/issues:
     get:
       description: >-
@@ -5977,10 +6249,10 @@ paths:
           description: Paginated issues, newest first
         '403':
           description: Forbidden — requires production_issue:read
-      security: &ref_59
+      security: &ref_63
         - bearer: []
       summary: List production issues
-      tags: &ref_60
+      tags: &ref_64
         - production/issues
   /api/v1/production/units/{id}/issues:
     post:
@@ -6009,9 +6281,9 @@ paths:
           description: Cabinet not found or not yours
         '409':
           description: Order not released
-      security: *ref_59
+      security: *ref_63
       summary: Report an issue on a stage of a cabinet
-      tags: *ref_60
+      tags: *ref_64
   /api/v1/production/issues/{id}/resolve:
     post:
       description: Production manager only, with a resolution. The technician who reported it is told.
@@ -6037,9 +6309,9 @@ paths:
           description: Issue not found
         '409':
           description: Issue already resolved
-      security: *ref_59
+      security: *ref_63
       summary: Resolve an issue
-      tags: *ref_60
+      tags: *ref_64
   /api/v1/delivery/qc/checklist-items:
     get:
       description: Ordered by position. Hidden items are returned only with includeHidden=true.
@@ -6059,10 +6331,10 @@ paths:
           description: Checklist items in order
         '403':
           description: Forbidden — requires qc_checklist:read
-      security: &ref_61
+      security: &ref_65
         - bearer: []
       summary: List the QC checklist template
-      tags: &ref_62
+      tags: &ref_66
         - delivery/qc-checklist
     post:
       operationId: QcChecklistController_add
@@ -6080,9 +6352,9 @@ paths:
           description: Forbidden — requires qc_checklist:manage
         '409':
           description: An item with this name exists
-      security: *ref_61
+      security: *ref_65
       summary: Add an item at the end of the template
-      tags: *ref_62
+      tags: *ref_66
   /api/v1/delivery/qc/checklist-items/order:
     put:
       description: ids must be exactly the set of all item ids, hidden ones included.
@@ -6101,9 +6373,9 @@ paths:
           description: ids is not the full set
         '403':
           description: Forbidden — requires qc_checklist:manage
-      security: *ref_61
+      security: *ref_65
       summary: Reorder the template
-      tags: *ref_62
+      tags: *ref_66
   /api/v1/delivery/qc/checklist-items/{id}:
     patch:
       operationId: QcChecklistController_update
@@ -6128,9 +6400,9 @@ paths:
           description: Item not found
         '409':
           description: An item with this name exists
-      security: *ref_61
+      security: *ref_65
       summary: Rename an item, or hide or show it
-      tags: *ref_62
+      tags: *ref_66
   /api/v1/delivery/qc/units:
     get:
       description: Cabinets of the orders the caller’s data scope reaches; the QC status is not_ready, waiting, failed or passed.
@@ -6191,10 +6463,10 @@ paths:
           description: A page of cabinets
         '403':
           description: Forbidden — requires qc_inspection:read
-      security: &ref_63
+      security: &ref_67
         - bearer: []
       summary: List cabinets with their QC status
-      tags: &ref_64
+      tags: &ref_68
         - delivery/qc-inspection
   /api/v1/delivery/qc/units/{unitId}:
     get:
@@ -6210,9 +6482,9 @@ paths:
           description: The cabinet, rounds and defects
         '404':
           description: No such cabinet in the caller’s scope
-      security: *ref_63
+      security: *ref_67
       summary: One cabinet with its QC rounds and defects
-      tags: *ref_64
+      tags: *ref_68
   /api/v1/delivery/qc/units/{unitId}/rounds:
     post:
       description: One result per active checklist item. A failed item needs a note and opens one defect.
@@ -6240,9 +6512,9 @@ paths:
           description: No such cabinet in the caller’s scope
         '409':
           description: Cabinet not ready, already passed, has an unverified defect, or the checklist changed
-      security: *ref_63
+      security: *ref_67
       summary: Record a QC round
-      tags: *ref_64
+      tags: *ref_68
   /api/v1/delivery/qc/defects:
     get:
       operationId: QcInspectionController_listDefects
@@ -6301,9 +6573,9 @@ paths:
           description: A page of defects
         '403':
           description: Forbidden — requires qc_inspection:read
-      security: *ref_63
+      security: *ref_67
       summary: List QC defects
-      tags: *ref_64
+      tags: *ref_68
   /api/v1/delivery/qc/defects/{id}/fix:
     post:
       operationId: QcInspectionController_fix
@@ -6328,9 +6600,9 @@ paths:
           description: No such defect in the caller’s scope
         '409':
           description: The defect is not open
-      security: *ref_63
+      security: *ref_67
       summary: Mark an open defect fixed
-      tags: *ref_64
+      tags: *ref_68
   /api/v1/delivery/qc/defects/{id}/verify:
     post:
       description: Not allowed for the user who marked it fixed.
@@ -6350,9 +6622,9 @@ paths:
           description: No such defect in the caller’s scope
         '409':
           description: The defect is not fixed, or the caller fixed it
-      security: *ref_63
+      security: *ref_67
       summary: Verify a fixed defect
-      tags: *ref_64
+      tags: *ref_68
   /api/v1/delivery/qc/round-items/{id}/photos:
     post:
       description: PNG or JPEG, by extension and by content, up to 10 MB each and 30 per QC round.
@@ -6386,10 +6658,10 @@ paths:
           description: No such round item in the caller’s scope
         '413':
           description: File larger than 10 MB
-      security: &ref_65
+      security: &ref_69
         - bearer: []
       summary: Attach a photo to a QC round item
-      tags: &ref_66
+      tags: &ref_70
         - delivery/qc-inspection
   /api/v1/delivery/qc/photos/{photoId}/content:
     get:
@@ -6408,9 +6680,9 @@ paths:
           description: Forbidden — requires qc_inspection:read
         '404':
           description: Photo not found, or outside the caller’s scope
-      security: *ref_65
+      security: *ref_69
       summary: The image of a QC photo
-      tags: *ref_66
+      tags: *ref_70
   /api/v1/delivery/orders/deliverable:
     get:
       description: In-production orders in the caller’s scope with at least one QC-passed cabinet on no live delivery note.
@@ -6421,10 +6693,10 @@ paths:
           description: Order code, customer and project
         '403':
           description: Forbidden — requires delivery_note:create
-      security: &ref_67
+      security: &ref_71
         - bearer: []
       summary: Orders with cabinets ready to deliver
-      tags: &ref_68
+      tags: &ref_72
         - delivery/delivery-note
   /api/v1/delivery/orders/{orderId}:
     get:
@@ -6443,9 +6715,9 @@ paths:
           description: Forbidden — requires delivery_note:read
         '404':
           description: No such order in the caller’s scope
-      security: *ref_67
+      security: *ref_71
       summary: One order’s delivery page
-      tags: *ref_68
+      tags: *ref_72
   /api/v1/delivery/notes:
     get:
       operationId: DeliveryNoteController_list
@@ -6505,9 +6777,9 @@ paths:
           description: A page of delivery notes
         '403':
           description: Forbidden — requires delivery_note:read
-      security: *ref_67
+      security: *ref_71
       summary: List delivery notes
-      tags: *ref_68
+      tags: *ref_72
     post:
       description: PGH_YYYY_NNNN from QC-passed cabinets of one in-production order that are on no live note.
       operationId: DeliveryNoteController_create
@@ -6529,9 +6801,9 @@ paths:
           description: No such order in the caller’s scope
         '409':
           description: The order is not in production
-      security: *ref_67
+      security: *ref_71
       summary: Create a delivery note
-      tags: *ref_68
+      tags: *ref_72
   /api/v1/delivery/notes/{id}:
     get:
       operationId: DeliveryNoteController_findOne
@@ -6546,9 +6818,9 @@ paths:
           description: The delivery note
         '404':
           description: No such delivery note in the caller’s scope
-      security: *ref_67
+      security: *ref_71
       summary: One delivery note with its cabinets and files
-      tags: *ref_68
+      tags: *ref_72
   /api/v1/delivery/notes/{id}/ship:
     post:
       operationId: DeliveryNoteController_ship
@@ -6567,9 +6839,9 @@ paths:
           description: No such delivery note in the caller’s scope
         '409':
           description: The note is not a draft
-      security: *ref_67
+      security: *ref_71
       summary: Ship a draft delivery note
-      tags: *ref_68
+      tags: *ref_72
   /api/v1/delivery/notes/{id}/cancel:
     post:
       description: Frees its cabinets for another note at once.
@@ -6595,9 +6867,9 @@ paths:
           description: No such delivery note in the caller’s scope
         '409':
           description: The note is received or cancelled
-      security: *ref_67
+      security: *ref_71
       summary: Cancel a draft or shipped delivery note
-      tags: *ref_68
+      tags: *ref_72
   /api/v1/delivery/notes/{id}/receive:
     post:
       description: >-
@@ -6646,10 +6918,10 @@ paths:
           description: The note is not shipped
         '413':
           description: File larger than 20 MB
-      security: &ref_69
+      security: &ref_73
         - bearer: []
       summary: Record the customer receipt of a shipped delivery note
-      tags: &ref_70
+      tags: &ref_74
         - delivery/delivery-note
   /api/v1/delivery/notes/{id}/files/{fileId}/content:
     get:
@@ -6673,9 +6945,9 @@ paths:
           description: Forbidden — requires delivery_note:read
         '404':
           description: Note or file not found, or outside the caller’s scope
-      security: *ref_69
+      security: *ref_73
       summary: Download a handover file of a delivery note
-      tags: *ref_70
+      tags: *ref_74
   /api/v1/delivery/orders/{orderId}/installation:
     post:
       description: >-
@@ -6703,10 +6975,10 @@ paths:
           description: No such order in the caller’s scope
         '409':
           description: The order is not in production or delivered, or has one
-      security: &ref_71
+      security: &ref_75
         - bearer: []
       summary: Plan the installation of an order at the project
-      tags: &ref_72
+      tags: &ref_76
         - delivery/installation
   /api/v1/delivery/installations:
     get:
@@ -6766,9 +7038,9 @@ paths:
           description: A page of installations
         '403':
           description: Forbidden — requires installation:read
-      security: *ref_71
+      security: *ref_75
       summary: List installations
-      tags: *ref_72
+      tags: *ref_76
   /api/v1/delivery/installations/{id}:
     get:
       operationId: InstallationController_findOne
@@ -6785,9 +7057,9 @@ paths:
           description: Forbidden — requires installation:read
         '404':
           description: No such installation in the caller’s scope
-      security: *ref_71
+      security: *ref_75
       summary: One installation with its photos
-      tags: *ref_72
+      tags: *ref_76
     patch:
       description: An absent field stays, an empty text clears it. Refused while the order is not in production or delivered.
       operationId: InstallationController_update
@@ -6812,9 +7084,9 @@ paths:
           description: No such installation in the caller’s scope
         '409':
           description: The installation is done or the order is not writable
-      security: *ref_71
+      security: *ref_75
       summary: Edit an installation that is not done
-      tags: *ref_72
+      tags: *ref_76
   /api/v1/delivery/installations/{id}/start:
     post:
       operationId: InstallationController_start
@@ -6833,9 +7105,9 @@ paths:
           description: No such installation in the caller’s scope
         '409':
           description: The installation is not planned or the order is not writable
-      security: *ref_71
+      security: *ref_75
       summary: Start a planned installation
-      tags: *ref_72
+      tags: *ref_76
   /api/v1/delivery/installations/{id}/finish:
     post:
       operationId: InstallationController_finish
@@ -6854,9 +7126,9 @@ paths:
           description: No such installation in the caller’s scope
         '409':
           description: The installation is not in progress or the order is not writable
-      security: *ref_71
+      security: *ref_75
       summary: Finish an installation in progress
-      tags: *ref_72
+      tags: *ref_76
   /api/v1/delivery/installations/{id}/photos:
     post:
       description: PNG or JPEG, by extension and by content, up to 10 MB each and 30 per installation.
@@ -6892,10 +7164,10 @@ paths:
           description: The order is not in production or delivered
         '413':
           description: File larger than 10 MB
-      security: &ref_73
+      security: &ref_77
         - bearer: []
       summary: Attach a photo to an installation
-      tags: &ref_74
+      tags: &ref_78
         - delivery/installation
   /api/v1/delivery/installation-photos/{photoId}/content:
     get:
@@ -6914,9 +7186,9 @@ paths:
           description: Forbidden — requires installation:read
         '404':
           description: Photo not found, or outside the caller’s scope
-      security: *ref_73
+      security: *ref_77
       summary: The image of an installation photo
-      tags: *ref_74
+      tags: *ref_78
   /api/v1/delivery/orders/{orderId}/acceptance:
     post:
       description: >-
@@ -6965,10 +7237,10 @@ paths:
           description: The order is not delivered, its installation is not done, or it has minutes already
         '413':
           description: File larger than 20 MB
-      security: &ref_75
+      security: &ref_79
         - bearer: []
       summary: Upload the signed acceptance minutes of a delivered order
-      tags: &ref_76
+      tags: &ref_80
         - delivery/acceptance
     get:
       description: Answers 200 with null while the order has none.
@@ -6986,9 +7258,9 @@ paths:
           description: Forbidden — requires acceptance:read
         '404':
           description: No such order in the caller’s scope
-      security: *ref_75
+      security: *ref_79
       summary: The acceptance minutes of an order
-      tags: *ref_76
+      tags: *ref_80
   /api/v1/delivery/acceptance-files/{fileId}/content:
     get:
       description: Served as an attachment, never inline. Requires access to the order.
@@ -7006,9 +7278,93 @@ paths:
           description: Forbidden — requires acceptance:read
         '404':
           description: File not found, or outside the caller’s scope
-      security: *ref_75
+      security: *ref_79
       summary: Download a file of the acceptance minutes
-      tags: *ref_76
+      tags: *ref_80
+  /api/v1/accounting/orders/{orderId}/milestones:
+    post:
+      description: >-
+        Name, due date and exactly one of percent or amount. The amount is whole dong; the schedule never exceeds the
+        order total.
+      operationId: ReceivableController_create
+      parameters:
+        - name: orderId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentMilestoneDto'
+      responses:
+        '201':
+          description: The milestone
+        '400':
+          description: Percent and amount both or neither, or a value out of bounds
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such order in the caller’s scope
+        '409':
+          description: The order is cancelled, or the milestones exceed its total
+      security: &ref_81
+        - bearer: []
+      summary: Add a payment milestone to an order
+      tags: &ref_82
+        - accounting/receivable
+  /api/v1/accounting/milestones/{id}:
+    patch:
+      operationId: ReceivableController_update
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePaymentMilestoneDto'
+      responses:
+        '200':
+          description: The milestone
+        '400':
+          description: Percent and amount both, or a value out of bounds
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such milestone in the caller’s scope
+        '409':
+          description: The order is cancelled, or the milestones exceed its total
+      security: *ref_81
+      summary: Edit a payment milestone
+      tags: *ref_82
+    delete:
+      description: 'A soft delete: the row stays and leaves every sum.'
+      operationId: ReceivableController_remove
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: Deleted
+        '403':
+          description: Forbidden — requires receivable:manage
+        '404':
+          description: No such milestone in the caller’s scope
+        '409':
+          description: The order is cancelled
+      security: *ref_81
+      summary: Delete a payment milestone
+      tags: *ref_82
 info:
   title: panelXERP
   description: REST API — ERP Hải Phòng Manufacturing Platform
@@ -7093,7 +7449,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: &ref_77
+          enum: &ref_83
             - sales
             - planning
             - purchasing
@@ -7134,7 +7490,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: *ref_77
+          enum: *ref_83
           nullable: true
         title:
           type: object
@@ -7169,7 +7525,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: *ref_77
+          enum: *ref_83
           nullable: true
         title:
           type: object
@@ -7554,6 +7910,10 @@ components:
           type: string
           description: Site address
           maxLength: 500
+        quotationTemplateId:
+          type: object
+          description: Active quotation template to prefill estimates from; null clears it
+          nullable: true
         note:
           type: string
           description: Note
@@ -7578,6 +7938,10 @@ components:
           type: string
           description: Site address
           maxLength: 500
+        quotationTemplateId:
+          type: object
+          description: Active quotation template to prefill estimates from; null clears it
+          nullable: true
         note:
           type: string
           description: Note
@@ -7604,7 +7968,7 @@ components:
         group:
           type: string
           description: Item group
-          enum: &ref_78
+          enum: &ref_84
             - enclosure
             - breaker
             - contactor
@@ -7654,7 +8018,7 @@ components:
         group:
           type: string
           description: Item group
-          enum: *ref_78
+          enum: *ref_84
         unit:
           type: string
           description: Unit of measure, e.g. pcs, m, set
@@ -7894,7 +8258,7 @@ components:
       properties:
         category:
           type: string
-          enum: &ref_79
+          enum: &ref_85
             - design
             - labor
             - installation
@@ -7916,7 +8280,7 @@ components:
       properties:
         category:
           type: string
-          enum: *ref_79
+          enum: *ref_85
         description:
           type: object
           maxLength: 500
@@ -7925,6 +8289,14 @@ components:
           type: number
           description: Cost for ONE panel, whole VND
           minimum: 0
+    AiPrefillDto:
+      type: object
+      properties:
+        requestId:
+          type: number
+          description: The request whose estimate the AI fills.
+      required:
+        - requestId
     CreateQuotationDto:
       type: object
       properties:
@@ -8046,6 +8418,91 @@ components:
           description: Delivery date (YYYY-MM-DD)
           example: '2027-02-15'
           nullable: true
+    TemplateLineDto:
+      type: object
+      properties:
+        itemId:
+          type: number
+          description: Catalog item
+        quantity:
+          type: number
+          description: Quantity, up to 3 decimals
+          minimum: 0.001
+        groupLabel:
+          type: object
+          maxLength: 255
+          nullable: true
+        note:
+          type: object
+          maxLength: 500
+          nullable: true
+      required:
+        - itemId
+        - quantity
+    TemplatePanelDto:
+      type: object
+      properties:
+        tag:
+          type: string
+          description: Panel tag, unique within the template
+          example: MSB-01
+          maxLength: 50
+        description:
+          type: object
+          maxLength: 500
+          nullable: true
+        quantity:
+          type: number
+          description: How many identical panels are built
+          minimum: 1
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateLineDto'
+      required:
+        - tag
+        - quantity
+        - lines
+    CreateQuotationTemplateDto:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Template code (TPL_xxxx)
+          maxLength: 30
+          example: TPL_0006
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: object
+          nullable: true
+        panels:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplatePanelDto'
+      required:
+        - code
+        - name
+        - panels
+    UpdateQuotationTemplateDto:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Template code (TPL_xxxx)
+          maxLength: 30
+          example: TPL_0006
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: object
+          nullable: true
+        panels:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplatePanelDto'
     CreateSupplierDto:
       type: object
       properties:
@@ -8158,7 +8615,7 @@ components:
         vatRate:
           type: number
           description: VAT rate in percent
-          enum: &ref_80
+          enum: &ref_86
             - 0
             - 5
             - 8
@@ -8197,7 +8654,7 @@ components:
         vatRate:
           type: number
           description: VAT rate in percent; 10 when left out
-          enum: *ref_80
+          enum: *ref_86
         lines:
           type: array
           items:
@@ -8217,7 +8674,7 @@ components:
           nullable: true
         vatRate:
           type: number
-          enum: *ref_80
+          enum: *ref_86
         note:
           type: object
           maxLength: 2000
@@ -8682,3 +9139,42 @@ components:
         note:
           type: string
           maxLength: 2000
+    CreatePaymentMilestoneDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        percent:
+          type: number
+          description: Share of the order total, up to 2 decimals; send this or amount
+          example: 30
+        amount:
+          type: number
+          description: Whole dong; send this or percent
+          example: 300000
+        dueDate:
+          type: string
+          example: '2026-12-31'
+          description: No lower bound
+      required:
+        - name
+        - dueDate
+    UpdatePaymentMilestoneDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        percent:
+          type: number
+          description: Share of the order total, up to 2 decimals; send this or amount
+          example: 30
+        amount:
+          type: number
+          description: Whole dong; send this or percent
+          example: 300000
+        dueDate:
+          type: string
+          example: '2026-12-31'
+          description: No lower bound

@@ -1671,6 +1671,43 @@ export interface paths {
         patch: operations["EstimateController_updateBomLine"];
         trace?: never;
     };
+    "/api/v1/sales/estimates/{id}/bom-lines/{lineId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Verify one AI-chosen BOM line of the draft
+         * @description The engineer’s check of a line an AI run chose. Idempotent; a manual line is left as it is. Returns the whole revision.
+         */
+        patch: operations["EstimateController_verifyBomLine"];
+        trace?: never;
+    };
+    "/api/v1/sales/estimates/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify every AI-chosen BOM line of the draft */
+        post: operations["EstimateController_verifyAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/estimates/{id}/bom-lines/{lineId}/unit-cost": {
         parameters: {
             query?: never;
@@ -1747,6 +1784,46 @@ export interface paths {
         head?: never;
         /** Update a cost line of the submitted revision */
         patch: operations["EstimateController_updateCostLine"];
+        trace?: never;
+    };
+    "/api/v1/sales/estimates/ai-prefill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill an estimate draft from a request with AI
+         * @description Queues a background run that reads the request, its attachments and its project template and writes an AI draft estimate. Only Sales, a sales manager or the director may start one.
+         */
+        post: operations["EstimateAiController_trigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/estimates/ai-prefill/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the state of an AI run
+         * @description Status, the typed error of a failed run, the estimate it made and its summary.
+         */
+        get: operations["EstimateAiController_getRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sales/quotations": {
@@ -2063,6 +2140,92 @@ export interface paths {
          * @description An open order becomes cancelled and its request lost, with the reason, in one transaction. The quotation stays confirmed and is not converted again. Any other status answers 409.
          */
         post: operations["OrderController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/quotation-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List quotation templates
+         * @description Paginated; filter by active state. The keyword matches the code or the name.
+         */
+        get: operations["TemplateController_findAll"];
+        put?: never;
+        /**
+         * Create a template
+         * @description Code (TPL_xxxx) must be unique among live templates; panel tags unique within the template.
+         */
+        post: operations["TemplateController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/quotation-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a template with its panels and lines
+         * @description Each line carries the code, name, brand and unit of its item.
+         */
+        get: operations["TemplateController_findOne"];
+        put?: never;
+        post?: never;
+        /** Soft-delete a template */
+        delete: operations["TemplateController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a template
+         * @description The code is immutable. When `panels` is sent it replaces every panel and line in one transaction.
+         */
+        patch: operations["TemplateController_update"];
+        trace?: never;
+    };
+    "/api/v1/sales/quotation-templates/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a template
+         * @description An inactive template can no longer be picked by a project.
+         */
+        post: operations["TemplateController_deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/quotation-templates/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a template */
+        post: operations["TemplateController_activate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3719,6 +3882,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/orders/{orderId}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a payment milestone to an order
+         * @description Name, due date and exactly one of percent or amount. The amount is whole dong; the schedule never exceeds the order total.
+         */
+        post: operations["ReceivableController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/milestones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a payment milestone
+         * @description A soft delete: the row stays and leaves every sum.
+         */
+        delete: operations["ReceivableController_remove"];
+        options?: never;
+        head?: never;
+        /** Edit a payment milestone */
+        patch: operations["ReceivableController_update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3802,7 +4006,7 @@ export interface components {
         };
         ExcelImportRequestDto: {
             /** @description Documents to create or update (1–500). Each is the feature's create payload plus `fileRow`, an optional `code` (an existing active code updates that record), and a `fileRow` on every line. */
-            documents: Array<Record<string, never>>;
+            documents: Record<string, never>[];
         };
         UserFilterDto: {
             /**
@@ -3862,7 +4066,7 @@ export interface components {
             label: string;
             /** @description Header group labels, outermost first */
             headerGroup?: string[];
-            fields?: Array<components["schemas"]["ExcelFieldRefDto"]>;
+            fields?: components["schemas"]["ExcelFieldRefDto"][];
             /**
              * @default join
              * @enum {string}
@@ -3883,7 +4087,7 @@ export interface components {
             required?: boolean;
         };
         ExcelSheetSpecDto: {
-            columns: Array<components["schemas"]["ExcelColumnSpecDto"]>;
+            columns: components["schemas"]["ExcelColumnSpecDto"][];
             /** @description Row field whose consecutive equal values form one record */
             rowGroupField?: string;
             /** @description Worksheet name */
@@ -4015,6 +4219,8 @@ export interface components {
             name: string;
             /** @description Site address */
             siteAddress?: string;
+            /** @description Active quotation template to prefill estimates from; null clears it */
+            quotationTemplateId?: Record<string, never> | null;
             /** @description Note */
             note?: string;
         };
@@ -4028,6 +4234,8 @@ export interface components {
             name?: string;
             /** @description Site address */
             siteAddress?: string;
+            /** @description Active quotation template to prefill estimates from; null clears it */
+            quotationTemplateId?: Record<string, never> | null;
             /** @description Note */
             note?: string;
         };
@@ -4219,6 +4427,10 @@ export interface components {
             /** @description Cost for ONE panel, whole VND */
             amount?: number;
         };
+        AiPrefillDto: {
+            /** @description The request whose estimate the AI fills. */
+            requestId: number;
+        };
         CreateQuotationDto: {
             /** @description The estimated request to quote */
             requestId: number;
@@ -4232,7 +4444,7 @@ export interface components {
             marginPercent: number;
         };
         UpdateQuotationPricingDto: {
-            lines?: Array<components["schemas"]["LineMarginDto"]>;
+            lines?: components["schemas"]["LineMarginDto"][];
             /** @enum {string} */
             discountType?: "percent" | "amount";
             /** @description Percent (0–100) or VND per the discount type, up to 2 decimals; the cap per type is checked by the server */
@@ -4282,6 +4494,45 @@ export interface components {
              * @example 2027-02-15
              */
             deliveryDate?: Record<string, never> | null;
+        };
+        TemplateLineDto: {
+            /** @description Catalog item */
+            itemId: number;
+            /** @description Quantity, up to 3 decimals */
+            quantity: number;
+            groupLabel?: Record<string, never> | null;
+            note?: Record<string, never> | null;
+        };
+        TemplatePanelDto: {
+            /**
+             * @description Panel tag, unique within the template
+             * @example MSB-01
+             */
+            tag: string;
+            description?: Record<string, never> | null;
+            /** @description How many identical panels are built */
+            quantity: number;
+            lines: components["schemas"]["TemplateLineDto"][];
+        };
+        CreateQuotationTemplateDto: {
+            /**
+             * @description Template code (TPL_xxxx)
+             * @example TPL_0006
+             */
+            code: string;
+            name: string;
+            description?: Record<string, never> | null;
+            panels: components["schemas"]["TemplatePanelDto"][];
+        };
+        UpdateQuotationTemplateDto: {
+            /**
+             * @description Template code (TPL_xxxx)
+             * @example TPL_0006
+             */
+            code?: string;
+            name?: string;
+            description?: Record<string, never> | null;
+            panels?: components["schemas"]["TemplatePanelDto"][];
         };
         CreateSupplierDto: {
             /**
@@ -4351,7 +4602,7 @@ export interface components {
              */
             vatRate: 0 | 5 | 8 | 10;
             note?: Record<string, never> | null;
-            lines: Array<components["schemas"]["PurchaseOrderLineDto"]>;
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
         };
         PurchaseOrderFromRequestLineDto: {
             /** @description Purchase request line ordered */
@@ -4367,7 +4618,7 @@ export interface components {
              * @enum {number}
              */
             vatRate?: 0 | 5 | 8 | 10;
-            lines: Array<components["schemas"]["PurchaseOrderFromRequestLineDto"]>;
+            lines: components["schemas"]["PurchaseOrderFromRequestLineDto"][];
         };
         UpdatePurchaseOrderDto: {
             /** @description Active supplier */
@@ -4377,7 +4628,7 @@ export interface components {
             /** @enum {number} */
             vatRate?: 0 | 5 | 8 | 10;
             note?: Record<string, never> | null;
-            lines?: Array<components["schemas"]["PurchaseOrderLineDto"]>;
+            lines?: components["schemas"]["PurchaseOrderLineDto"][];
         };
         PurchaseOrderReasonDto: {
             reason: string;
@@ -4397,7 +4648,7 @@ export interface components {
              */
             requestKey?: string;
             note?: Record<string, never> | null;
-            lines: Array<components["schemas"]["StockReceiptLineDto"]>;
+            lines: components["schemas"]["StockReceiptLineDto"][];
         };
         StockIssueLineDto: {
             /** @description Catalog item */
@@ -4418,7 +4669,7 @@ export interface components {
              */
             requestKey?: string;
             note?: Record<string, never> | null;
-            lines: Array<components["schemas"]["StockIssueLineDto"]>;
+            lines: components["schemas"]["StockIssueLineDto"][];
         };
         WorkshopReturnLineDto: {
             /** @description Catalog item */
@@ -4438,7 +4689,7 @@ export interface components {
              */
             requestKey?: string;
             note?: Record<string, never> | null;
-            lines: Array<components["schemas"]["WorkshopReturnLineDto"]>;
+            lines: components["schemas"]["WorkshopReturnLineDto"][];
         };
         SupplierReturnLineDto: {
             /** @description Line of the purchase order the goods came on */
@@ -4456,7 +4707,7 @@ export interface components {
             requestKey?: string;
             /** @description Why the goods go back */
             reason: string;
-            lines: Array<components["schemas"]["SupplierReturnLineDto"]>;
+            lines: components["schemas"]["SupplierReturnLineDto"][];
         };
         CreateStocktakeDto: {
             /** @enum {string} */
@@ -4487,12 +4738,12 @@ export interface components {
         };
         CreatePurchaseRequestDto: {
             note?: Record<string, never> | null;
-            lines: Array<components["schemas"]["PurchaseRequestLineDto"]>;
+            lines: components["schemas"]["PurchaseRequestLineDto"][];
         };
         UpdatePurchaseRequestDto: {
             note?: Record<string, never> | null;
             /** @description Replaces every line; refused once anything has been ordered */
-            lines?: Array<components["schemas"]["PurchaseRequestLineDto"]>;
+            lines?: components["schemas"]["PurchaseRequestLineDto"][];
         };
         PurchaseRequestReasonDto: {
             reason: string;
@@ -4548,7 +4799,7 @@ export interface components {
         };
         CreateQcRoundDto: {
             /** @description Exactly one result per active checklist item */
-            results: Array<components["schemas"]["QcResultDto"]>;
+            results: components["schemas"]["QcResultDto"][];
         };
         FixQcDefectDto: {
             /** @description What was done */
@@ -4585,6 +4836,42 @@ export interface components {
             /** @description Free text */
             personInCharge?: string;
             note?: string;
+        };
+        CreatePaymentMilestoneDto: {
+            name: string;
+            /**
+             * @description Share of the order total, up to 2 decimals; send this or amount
+             * @example 30
+             */
+            percent?: number;
+            /**
+             * @description Whole dong; send this or percent
+             * @example 300000
+             */
+            amount?: number;
+            /**
+             * @description No lower bound
+             * @example 2026-12-31
+             */
+            dueDate: string;
+        };
+        UpdatePaymentMilestoneDto: {
+            name?: string;
+            /**
+             * @description Share of the order total, up to 2 decimals; send this or amount
+             * @example 30
+             */
+            percent?: number;
+            /**
+             * @description Whole dong; send this or percent
+             * @example 300000
+             */
+            amount?: number;
+            /**
+             * @description No lower bound
+             * @example 2026-12-31
+             */
+            dueDate?: string;
         };
     };
     responses: never;
@@ -8444,6 +8731,75 @@ export interface operations {
             };
         };
     };
+    EstimateController_verifyBomLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                lineId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Line verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The revision is submitted or superseded and read-only */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EstimateController_verifyAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lines verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The revision is submitted or superseded and read-only */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     EstimateController_setUnitCost: {
         parameters: {
             query?: never;
@@ -8644,6 +9000,90 @@ export interface operations {
             };
             /** @description The latest revision is not submitted, is already priced, or the request is no longer estimated */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EstimateAiController_trigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiPrefillDto"];
+            };
+        };
+        responses: {
+            /** @description Run queued: `{ runId }` */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden: needs estimate:ai_prefill and a sales role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found or out of scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not eligible, a run already active, or the catalog is too large */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Daily run limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AI is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EstimateAiController_getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run not found or out of scope */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9458,6 +9898,254 @@ export interface operations {
             };
             /** @description The order is not open */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_findAll: {
+        parameters: {
+            query?: {
+                /** @description Page number */
+                page?: number;
+                /** @description Items per page */
+                limit?: number;
+                /** @description Search keyword */
+                search?: string;
+                /** @description Enum values whose translated label matched the keyword */
+                searchClassifications?: string[];
+                /** @description JSON map of column key to selected values, e.g. {"classification":["mechanical"]} */
+                columnFilters?: string;
+                /** @description Only active or only inactive templates */
+                isActive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated template list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires quotation_template:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateQuotationTemplateDto"];
+            };
+        };
+        responses: {
+            /** @description Template created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error, or a line names an item that is not live */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires quotation_template:create */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate code or panel tag */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Template not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template soft-deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires quotation_template:delete */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Template not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateQuotationTemplateDto"];
+            };
+        };
+        responses: {
+            /** @description Template updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error, or a line names an item that is not live */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires quotation_template:update */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Template not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate panel tag */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_deactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template deactivated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Template not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TemplateController_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template activated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Template not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13267,6 +13955,151 @@ export interface operations {
             };
             /** @description File not found, or outside the caller’s scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePaymentMilestoneDto"];
+            };
+        };
+        responses: {
+            /** @description The milestone */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Percent and amount both or neither, or a value out of bounds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is cancelled, or the milestones exceed its total */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such milestone in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is cancelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePaymentMilestoneDto"];
+            };
+        };
+        responses: {
+            /** @description The milestone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Percent and amount both, or a value out of bounds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such milestone in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is cancelled, or the milestones exceed its total */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

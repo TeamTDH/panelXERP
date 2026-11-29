@@ -5083,6 +5083,85 @@
         ]
       }
     },
+    "/api/v1/sales/estimates/{id}/bom-lines/{lineId}/verify": {
+      "patch": {
+        "description": "The engineer’s check of a line an AI run chose. Idempotent; a manual line is left as it is. Returns the whole revision.",
+        "operationId": "EstimateController_verifyBomLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Line verified"
+          },
+          "404": {
+            "description": "Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer)"
+          },
+          "409": {
+            "description": "The revision is submitted or superseded and read-only"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Verify one AI-chosen BOM line of the draft",
+        "tags": [
+          "sales/estimates"
+        ]
+      }
+    },
+    "/api/v1/sales/estimates/{id}/verify": {
+      "post": {
+        "operationId": "EstimateController_verifyAll",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lines verified"
+          },
+          "404": {
+            "description": "Not found, or outside the caller’s data scope (also an actor who is not the assigned engineer)"
+          },
+          "409": {
+            "description": "The revision is submitted or superseded and read-only"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Verify every AI-chosen BOM line of the draft",
+        "tags": [
+          "sales/estimates"
+        ]
+      }
+    },
     "/api/v1/sales/estimates/{id}/bom-lines/{lineId}/unit-cost": {
       "patch": {
         "description": "Sales prices the revision the engineer submitted. Returns the whole revision with recomputed totals.",
@@ -5325,6 +5404,85 @@
           }
         ],
         "summary": "Remove a cost line from the submitted revision",
+        "tags": [
+          "sales/estimates"
+        ]
+      }
+    },
+    "/api/v1/sales/estimates/ai-prefill": {
+      "post": {
+        "description": "Queues a background run that reads the request, its attachments and its project template and writes an AI draft estimate. Only Sales, a sales manager or the director may start one.",
+        "operationId": "EstimateAiController_trigger",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiPrefillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Run queued: `{ runId }`"
+          },
+          "403": {
+            "description": "Forbidden: needs estimate:ai_prefill and a sales role"
+          },
+          "404": {
+            "description": "Request not found or out of scope"
+          },
+          "409": {
+            "description": "Request not eligible, a run already active, or the catalog is too large"
+          },
+          "429": {
+            "description": "Daily run limit reached"
+          },
+          "503": {
+            "description": "AI is not configured"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fill an estimate draft from a request with AI",
+        "tags": [
+          "sales/estimates"
+        ]
+      }
+    },
+    "/api/v1/sales/estimates/ai-prefill/{runId}": {
+      "get": {
+        "description": "Status, the typed error of a failed run, the estimate it made and its summary.",
+        "operationId": "EstimateAiController_getRun",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Run state"
+          },
+          "404": {
+            "description": "Run not found or out of scope"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the state of an AI run",
         "tags": [
           "sales/estimates"
         ]
@@ -6309,6 +6467,309 @@
         "summary": "Cancel the order",
         "tags": [
           "sales/orders"
+        ]
+      }
+    },
+    "/api/v1/sales/quotation-templates": {
+      "get": {
+        "description": "Paginated; filter by active state. The keyword matches the code or the name.",
+        "operationId": "TemplateController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Items per page",
+            "schema": {
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search keyword",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchClassifications",
+            "required": false,
+            "in": "query",
+            "description": "Enum values whose translated label matched the keyword",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "columnFilters",
+            "required": false,
+            "in": "query",
+            "description": "JSON map of column key to selected values, e.g. {\"classification\":[\"mechanical\"]}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "description": "Only active or only inactive templates",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated template list"
+          },
+          "403": {
+            "description": "Forbidden — requires quotation_template:read"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List quotation templates",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      },
+      "post": {
+        "description": "Code (TPL_xxxx) must be unique among live templates; panel tags unique within the template.",
+        "operationId": "TemplateController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuotationTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Template created"
+          },
+          "400": {
+            "description": "Validation error, or a line names an item that is not live"
+          },
+          "403": {
+            "description": "Forbidden — requires quotation_template:create"
+          },
+          "409": {
+            "description": "Duplicate code or panel tag"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a template",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      }
+    },
+    "/api/v1/sales/quotation-templates/{id}": {
+      "get": {
+        "description": "Each line carries the code, name, brand and unit of its item.",
+        "operationId": "TemplateController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template found"
+          },
+          "404": {
+            "description": "Template not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a template with its panels and lines",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      },
+      "patch": {
+        "description": "The code is immutable. When `panels` is sent it replaces every panel and line in one transaction.",
+        "operationId": "TemplateController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQuotationTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Template updated"
+          },
+          "400": {
+            "description": "Validation error, or a line names an item that is not live"
+          },
+          "403": {
+            "description": "Forbidden — requires quotation_template:update"
+          },
+          "404": {
+            "description": "Template not found."
+          },
+          "409": {
+            "description": "Duplicate panel tag"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a template",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      },
+      "delete": {
+        "operationId": "TemplateController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template soft-deleted"
+          },
+          "403": {
+            "description": "Forbidden — requires quotation_template:delete"
+          },
+          "404": {
+            "description": "Template not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft-delete a template",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      }
+    },
+    "/api/v1/sales/quotation-templates/{id}/deactivate": {
+      "post": {
+        "description": "An inactive template can no longer be picked by a project.",
+        "operationId": "TemplateController_deactivate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template deactivated"
+          },
+          "404": {
+            "description": "Template not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deactivate a template",
+        "tags": [
+          "sales/quotation-templates"
+        ]
+      }
+    },
+    "/api/v1/sales/quotation-templates/{id}/activate": {
+      "post": {
+        "operationId": "TemplateController_activate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template activated"
+          },
+          "404": {
+            "description": "Template not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate a template",
+        "tags": [
+          "sales/quotation-templates"
         ]
       }
     },
@@ -11470,6 +11931,146 @@
           "delivery/acceptance"
         ]
       }
+    },
+    "/api/v1/accounting/orders/{orderId}/milestones": {
+      "post": {
+        "description": "Name, due date and exactly one of percent or amount. The amount is whole dong; the schedule never exceeds the order total.",
+        "operationId": "ReceivableController_create",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentMilestoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The milestone"
+          },
+          "400": {
+            "description": "Percent and amount both or neither, or a value out of bounds"
+          },
+          "403": {
+            "description": "Forbidden — requires receivable:manage"
+          },
+          "404": {
+            "description": "No such order in the caller’s scope"
+          },
+          "409": {
+            "description": "The order is cancelled, or the milestones exceed its total"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a payment milestone to an order",
+        "tags": [
+          "accounting/receivable"
+        ]
+      }
+    },
+    "/api/v1/accounting/milestones/{id}": {
+      "patch": {
+        "operationId": "ReceivableController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePaymentMilestoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The milestone"
+          },
+          "400": {
+            "description": "Percent and amount both, or a value out of bounds"
+          },
+          "403": {
+            "description": "Forbidden — requires receivable:manage"
+          },
+          "404": {
+            "description": "No such milestone in the caller’s scope"
+          },
+          "409": {
+            "description": "The order is cancelled, or the milestones exceed its total"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edit a payment milestone",
+        "tags": [
+          "accounting/receivable"
+        ]
+      },
+      "delete": {
+        "description": "A soft delete: the row stays and leaves every sum.",
+        "operationId": "ReceivableController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "Forbidden — requires receivable:manage"
+          },
+          "404": {
+            "description": "No such milestone in the caller’s scope"
+          },
+          "409": {
+            "description": "The order is cancelled"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a payment milestone",
+        "tags": [
+          "accounting/receivable"
+        ]
+      }
     }
   },
   "info": {
@@ -12230,6 +12831,11 @@
             "description": "Site address",
             "maxLength": 500
           },
+          "quotationTemplateId": {
+            "type": "object",
+            "description": "Active quotation template to prefill estimates from; null clears it",
+            "nullable": true
+          },
           "note": {
             "type": "string",
             "description": "Note",
@@ -12260,6 +12866,11 @@
             "type": "string",
             "description": "Site address",
             "maxLength": 500
+          },
+          "quotationTemplateId": {
+            "type": "object",
+            "description": "Active quotation template to prefill estimates from; null clears it",
+            "nullable": true
           },
           "note": {
             "type": "string",
@@ -12735,6 +13346,18 @@
           }
         }
       },
+      "AiPrefillDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "number",
+            "description": "The request whose estimate the AI fills."
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
       "CreateQuotationDto": {
         "type": "object",
         "properties": {
@@ -12891,6 +13514,121 @@
             "description": "Delivery date (YYYY-MM-DD)",
             "example": "2027-02-15",
             "nullable": true
+          }
+        }
+      },
+      "TemplateLineDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "number",
+            "description": "Catalog item"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Quantity, up to 3 decimals",
+            "minimum": 0.001
+          },
+          "groupLabel": {
+            "type": "object",
+            "maxLength": 255,
+            "nullable": true
+          },
+          "note": {
+            "type": "object",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity"
+        ]
+      },
+      "TemplatePanelDto": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string",
+            "description": "Panel tag, unique within the template",
+            "example": "MSB-01",
+            "maxLength": 50
+          },
+          "description": {
+            "type": "object",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "description": "How many identical panels are built",
+            "minimum": 1
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateLineDto"
+            }
+          }
+        },
+        "required": [
+          "tag",
+          "quantity",
+          "lines"
+        ]
+      },
+      "CreateQuotationTemplateDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Template code (TPL_xxxx)",
+            "maxLength": 30,
+            "example": "TPL_0006"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplatePanelDto"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "panels"
+        ]
+      },
+      "UpdateQuotationTemplateDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Template code (TPL_xxxx)",
+            "maxLength": 30,
+            "example": "TPL_0006"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplatePanelDto"
+            }
           }
         }
       },
@@ -13779,6 +14517,58 @@
           "note": {
             "type": "string",
             "maxLength": 2000
+          }
+        }
+      },
+      "CreatePaymentMilestoneDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "percent": {
+            "type": "number",
+            "description": "Share of the order total, up to 2 decimals; send this or amount",
+            "example": 30
+          },
+          "amount": {
+            "type": "number",
+            "description": "Whole dong; send this or percent",
+            "example": 300000
+          },
+          "dueDate": {
+            "type": "string",
+            "example": "2026-12-31",
+            "description": "No lower bound"
+          }
+        },
+        "required": [
+          "name",
+          "dueDate"
+        ]
+      },
+      "UpdatePaymentMilestoneDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "percent": {
+            "type": "number",
+            "description": "Share of the order total, up to 2 decimals; send this or amount",
+            "example": 30
+          },
+          "amount": {
+            "type": "number",
+            "description": "Whole dong; send this or percent",
+            "example": 300000
+          },
+          "dueDate": {
+            "type": "string",
+            "example": "2026-12-31",
+            "description": "No lower bound"
           }
         }
       }
