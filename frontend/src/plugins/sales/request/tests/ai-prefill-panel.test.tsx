@@ -206,7 +206,7 @@ describe("AiPrefillPanel run", () => {
 
     expect(
       await screen.findByText(
-        viRequest.ai.failed.replace("{reason}", "AI_TIMEOUT: too slow"),
+        viRequest.ai.failed.replace("{reason}", "too slow"),
       ),
     ).toBeInTheDocument();
   });

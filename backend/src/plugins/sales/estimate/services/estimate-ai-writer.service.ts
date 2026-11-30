@@ -8,7 +8,7 @@ import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-acti
 import { createWithDocumentCode } from '@plugins/sales/_shared/utils/sales-document-code.util';
 import {
   AiError,
-  AiOutputInvalidError,
+  AiNoMaterialsError,
 } from '@plugins/sales/estimate/ai/ai-errors';
 import {
   MAX_AI_NOTE_LENGTH,
@@ -219,7 +219,7 @@ export class EstimateAiWriterService {
       })
       .filter(({ kept }) => kept.length > 0);
     // Nothing usable is no draft: an empty estimate would only block the engineer's own.
-    if (panels.length === 0) throw new AiOutputInvalidError();
+    if (panels.length === 0) throw new AiNoMaterialsError();
 
     const estimate =
       existing ?? (await this.createEstimate(manager, code, request, actorId));

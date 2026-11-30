@@ -16,6 +16,12 @@ import {
   normalizeDraft,
 } from './prefill-schema';
 
+import {
+  MAX_BOM_QUANTITY,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_TAG_LENGTH,
+} from '@plugins/sales/estimate/constants/estimate.constant';
+
 import type { AiClient, AiExtractRequest } from './ai-client.port';
 
 export interface ExtractEstimateDraftInput {
@@ -65,8 +71,51 @@ export async function extractEstimateDraft(
     if (more === null) break;
     raw = replaceRows(raw, more, redo);
   }
-  const draft = normalizeDraft(raw, new Set(input.catalog.map((c) => c.id)));
+  const catalogIds = new Set(input.catalog.map((c) => c.id));
+  let draft = normalizeDraft(raw, catalogIds);
+  // A short description gives the model nothing to read; the project's template is the answer then.
+  if (draft.panels.length === 0 && input.template) {
+    draft = draftFromTemplate(input.template, catalogIds, draft);
+  }
   return { draft, skipped };
+}
+
+/** The template's own panels and lines as a draft, low confidence so the engineer checks them. */
+export function draftFromTemplate(
+  template: PrefillTemplate,
+  catalogIds: ReadonlySet<number>,
+  base: EstimateDraft,
+): EstimateDraft {
+  const panels = template.panels
+    .map((panel) => ({
+      tag: panel.tag.slice(0, MAX_TAG_LENGTH),
+      description: panel.description.slice(0, MAX_DESCRIPTION_LENGTH),
+      quantity: panel.quantity,
+      aiNote: 'Mô tả ít thông tin, vật tư lấy theo template của dự án.',
+      lines: panel.lines
+        .filter(
+          (line) =>
+            catalogIds.has(line.itemId) &&
+            line.quantity > 0 &&
+            line.quantity <= MAX_BOM_QUANTITY,
+        )
+        .map((line) => ({
+          itemId: line.itemId,
+          quantity: line.quantity,
+          confidence: 0.5,
+          note: 'Theo template.',
+        })),
+    }))
+    .filter((panel) => panel.lines.length > 0);
+  return panels.length === 0
+    ? base
+    : {
+        ...base,
+        requirementsSummary:
+          base.requirementsSummary ||
+          'Mô tả ngắn, AI lấy danh sách vật tư theo template của dự án.',
+        panels,
+      };
 }
 
 /** Extra calls allowed per run; each one re-sends the whole document, so the cap bounds the cost. */

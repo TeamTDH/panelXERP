@@ -290,6 +290,54 @@ describe('extractEstimateDraft — normalisation', () => {
     expect(draft.panels.map((p) => p.tag)).toEqual(['MSB-01']);
   });
 
+  describe('short description with a template', () => {
+    const template = {
+      panels: [
+        {
+          tag: 'TĐT 1',
+          description: 'Tủ điện tổng',
+          quantity: 1,
+          lines: [
+            { itemId: 1, quantity: 3, groupLabel: null, note: null },
+            { itemId: 999, quantity: 1, groupLabel: null, note: null },
+            { itemId: 2, quantity: 0, groupLabel: null, note: null },
+          ],
+        },
+      ],
+    };
+    const withTemplate = (result: unknown, tpl: typeof template | null) =>
+      extractEstimateDraft(
+        {
+          requirements: 'tủ 3 pha',
+          attachments: [],
+          template: tpl,
+          catalog,
+          storage: { getObjectBuffer: jest.fn() },
+        },
+        fakeClient(result),
+      );
+    const empty = output({ panels: [], rows: [] });
+
+    it('falls back to the template lines the catalog still has', async () => {
+      const { draft } = await withTemplate(empty, template);
+      expect(draft.panels).toHaveLength(1);
+      expect(draft.panels[0]).toMatchObject({ tag: 'TĐT 1', quantity: 1 });
+      expect(draft.panels[0].lines).toEqual([
+        { itemId: 1, quantity: 3, confidence: 0.5, note: 'Theo template.' },
+      ]);
+    });
+
+    it('keeps what the AI read when it found something', async () => {
+      const { draft } = await withTemplate(output(), template);
+      expect(draft.panels.map((p) => p.tag)).toEqual(['MSB-01']);
+    });
+
+    it('stays empty with no template, so the writer can say there is no material', async () => {
+      const { draft } = await withTemplate(empty, null);
+      expect(draft.panels).toEqual([]);
+    });
+  });
+
   it('rejects confidence above 1, a row without a quantity, and more than 50 panels', async () => {
     await expect(
       extract(output({ rows: [row({ confidence: 1.5 })] })),

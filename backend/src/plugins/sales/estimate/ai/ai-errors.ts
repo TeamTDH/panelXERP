@@ -38,6 +38,16 @@ export class AiOutputInvalidError extends AiError {
   }
 }
 
+/** The input was read fine but held no material the catalog can match and there is no template to fall back on. */
+export class AiNoMaterialsError extends AiError {
+  readonly code = 'AI_NO_MATERIALS';
+  constructor() {
+    super(
+      'AI chưa tìm thấy vật tư hợp lệ trong mô tả. Vui lòng bổ sung loại tủ, thiết bị chính (aptomat, contactor, biến tần…) kèm số lượng, hoặc đính kèm bảng vật tư.',
+    );
+  }
+}
+
 export class AiInternalError extends AiError {
   readonly code = 'AI_INTERNAL';
   constructor() {

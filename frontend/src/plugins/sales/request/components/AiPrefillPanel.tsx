@@ -95,7 +95,7 @@ function AiPrefillBody({
         {run?.status === "failed" ? (
           <p role="alert" className="text-sm text-danger-text">
             {run.error
-              ? t("failed", { reason: run.error })
+              ? t("failed", { reason: run.error.replace(/^[A-Z_]+: /, "") })
               : t("failedNoReason")}
           </p>
         ) : null}
