@@ -4043,6 +4043,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/payables/{purchaseOrderId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a supplier invoice against a purchase order
+         * @description Number (unique per supplier among live invoices, any case), date not after today, optional due date not before it, whole-dong amount within what the order has left to invoice. The supplier is the order’s. Only an approved or later order takes one.
+         */
+        post: operations["PayableController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/supplier-invoices/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void a supplier invoice
+         * @description The row stays with its reason and leaves every sum; allowed on a purchase order of any status.
+         */
+        post: operations["PayableController_voidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5029,6 +5069,25 @@ export interface components {
             /** @enum {string} */
             method: "cash" | "bank_transfer" | "other";
             note?: string;
+        };
+        CreateSupplierInvoiceDto: {
+            /** @example HD-0001 */
+            invoiceNo: string;
+            /**
+             * @description Not after today
+             * @example 2026-12-01
+             */
+            invoiceDate: string;
+            /**
+             * @description When payment is due; not before the invoice date
+             * @example 2026-12-31
+             */
+            dueDate?: string;
+            /**
+             * @description Whole dong, at least 1
+             * @example 500000
+             */
+            amount: number;
         };
     };
     responses: never;
@@ -14541,6 +14600,110 @@ export interface operations {
                 content?: never;
             };
             /** @description No such collection in the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already void */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayableController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchaseOrderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierInvoiceDto"];
+            };
+        };
+        responses: {
+            /** @description The supplier invoice */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value out of bounds, a future date, or a due date too early */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires payable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such purchase order */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order is not approved or later, the number is taken, or the invoices would exceed the order total */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayableController_voidInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidEntryDto"];
+            };
+        };
+        responses: {
+            /** @description The voided supplier invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reason missing or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires payable:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such supplier invoice */
             404: {
                 headers: {
                     [name: string]: unknown;

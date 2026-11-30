@@ -7585,6 +7585,71 @@ paths:
       security: *ref_81
       summary: Void a collection
       tags: *ref_82
+  /api/v1/accounting/payables/{purchaseOrderId}/invoices:
+    post:
+      description: >-
+        Number (unique per supplier among live invoices, any case), date not after today, optional due date not before
+        it, whole-dong amount within what the order has left to invoice. The supplier is the order’s. Only an approved
+        or later order takes one.
+      operationId: PayableController_create
+      parameters:
+        - name: purchaseOrderId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSupplierInvoiceDto'
+      responses:
+        '201':
+          description: The supplier invoice
+        '400':
+          description: A value out of bounds, a future date, or a due date too early
+        '403':
+          description: Forbidden — requires payable:manage
+        '404':
+          description: No such purchase order
+        '409':
+          description: The order is not approved or later, the number is taken, or the invoices would exceed the order total
+      security: &ref_83
+        - bearer: []
+      summary: Record a supplier invoice against a purchase order
+      tags: &ref_84
+        - accounting/payable
+  /api/v1/accounting/supplier-invoices/{id}/void:
+    post:
+      description: The row stays with its reason and leaves every sum; allowed on a purchase order of any status.
+      operationId: PayableController_voidInvoice
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidEntryDto'
+      responses:
+        '200':
+          description: The voided supplier invoice
+        '400':
+          description: Reason missing or too long
+        '403':
+          description: Forbidden — requires payable:manage
+        '404':
+          description: No such supplier invoice
+        '409':
+          description: Already void
+      security: *ref_83
+      summary: Void a supplier invoice
+      tags: *ref_84
 info:
   title: panelXERP
   description: REST API — ERP Hải Phòng Manufacturing Platform
@@ -7669,7 +7734,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: &ref_83
+          enum: &ref_85
             - sales
             - planning
             - purchasing
@@ -7710,7 +7775,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: *ref_83
+          enum: *ref_85
           nullable: true
         title:
           type: object
@@ -7745,7 +7810,7 @@ components:
           nullable: true
         department:
           type: string
-          enum: *ref_83
+          enum: *ref_85
           nullable: true
         title:
           type: object
@@ -8188,7 +8253,7 @@ components:
         group:
           type: string
           description: Item group
-          enum: &ref_84
+          enum: &ref_86
             - enclosure
             - breaker
             - contactor
@@ -8238,7 +8303,7 @@ components:
         group:
           type: string
           description: Item group
-          enum: *ref_84
+          enum: *ref_86
         unit:
           type: string
           description: Unit of measure, e.g. pcs, m, set
@@ -8478,7 +8543,7 @@ components:
       properties:
         category:
           type: string
-          enum: &ref_85
+          enum: &ref_87
             - design
             - labor
             - installation
@@ -8500,7 +8565,7 @@ components:
       properties:
         category:
           type: string
-          enum: *ref_85
+          enum: *ref_87
         description:
           type: object
           maxLength: 500
@@ -8835,7 +8900,7 @@ components:
         vatRate:
           type: number
           description: VAT rate in percent
-          enum: &ref_86
+          enum: &ref_88
             - 0
             - 5
             - 8
@@ -8874,7 +8939,7 @@ components:
         vatRate:
           type: number
           description: VAT rate in percent; 10 when left out
-          enum: *ref_86
+          enum: *ref_88
         lines:
           type: array
           items:
@@ -8894,7 +8959,7 @@ components:
           nullable: true
         vatRate:
           type: number
-          enum: *ref_86
+          enum: *ref_88
         note:
           type: object
           maxLength: 2000
@@ -9454,3 +9519,26 @@ components:
         - collectedDate
         - amount
         - method
+    CreateSupplierInvoiceDto:
+      type: object
+      properties:
+        invoiceNo:
+          type: string
+          maxLength: 50
+          example: HD-0001
+        invoiceDate:
+          type: string
+          example: '2026-12-01'
+          description: Not after today
+        dueDate:
+          type: string
+          example: '2026-12-31'
+          description: When payment is due; not before the invoice date
+        amount:
+          type: number
+          example: 500000
+          description: Whole dong, at least 1
+      required:
+        - invoiceNo
+        - invoiceDate
+        - amount
