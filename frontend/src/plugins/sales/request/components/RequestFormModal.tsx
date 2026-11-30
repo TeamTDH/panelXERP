@@ -40,6 +40,7 @@ import type {
   RequestFormValues,
 } from "@plugins/sales/request/schemas/request.schema";
 import type { RequestDetail } from "@plugins/sales/request/types";
+import type { RequestDraftSeed } from "@plugins/sales/request/utils/request-draft-handoff";
 
 interface RequestFormModalProps {
   isOpen: boolean;
@@ -48,6 +49,8 @@ interface RequestFormModalProps {
   request?: RequestDetail | null;
   /** Called with the created request, so the list can open it. */
   onCreated?: (request: RequestDetail) => void;
+  /** Customer and project the new request starts with; ignored when editing. */
+  seed?: RequestDraftSeed | null;
 }
 
 export function RequestFormModal({
@@ -55,6 +58,7 @@ export function RequestFormModal({
   onClose,
   request,
   onCreated,
+  seed,
 }: RequestFormModalProps) {
   const t = useTranslations("request");
   const tCommon = useTranslations("common");
@@ -75,10 +79,18 @@ export function RequestFormModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    form.reset(request ? toRequestFormValues(request) : EMPTY_REQUEST_FORM);
+    form.reset(
+      request
+        ? toRequestFormValues(request)
+        : {
+            ...EMPTY_REQUEST_FORM,
+            customerId: seed ? String(seed.customerId) : "",
+            projectId: seed ? String(seed.projectId) : "",
+          },
+    );
     setQueuedFiles([]);
     setFileProblem(null);
-  }, [isOpen, request, form]);
+  }, [isOpen, request, seed, form]);
 
   const handleApiError = useFormApiErrorReporter(form, "request.toast");
 
@@ -151,7 +163,11 @@ export function RequestFormModal({
       submitDisabled={form.formState.isSubmitting}
       wide
     >
-      <RequestFormFields form={form} request={request ?? undefined} />
+      <RequestFormFields
+        form={form}
+        request={request ?? undefined}
+        initialCustomerLabel={seed?.customerLabel}
+      />
       {request ? null : (
         <div className="mt-4 space-y-2">
           <div className="text-sm font-semibold text-text-primary">

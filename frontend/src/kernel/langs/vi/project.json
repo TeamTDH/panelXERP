@@ -9,6 +9,7 @@
   "note": "Ghi chú",
   "quotationTemplate": "Mẫu dự toán",
   "quotationTemplateNone": "Không dùng",
+  "saveAndCreateRequest": "Lưu và tạo báo giá",
   "addButton": "Thêm dự án",
   "addModalTitle": "Thêm dự án mới",
   "editModalTitle": "Sửa dự án: {code}",

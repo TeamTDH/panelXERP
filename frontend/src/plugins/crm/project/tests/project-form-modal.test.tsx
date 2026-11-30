@@ -34,6 +34,10 @@ vi.mock("@/kernel/core/contexts/NotificationContext", () => ({
   }),
 }));
 
+vi.mock("@/kernel/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock("@/kernel/core/api/api", () => ({
   default: { get: vi.fn().mockResolvedValue({ data: null }) },
 }));

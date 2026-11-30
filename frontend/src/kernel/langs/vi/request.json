@@ -7,6 +7,8 @@
   "titleField": "Tiêu đề",
   "customer": "Khách hàng",
   "project": "Dự án",
+  "quotationTemplate": "Mẫu dự toán",
+  "quotationTemplateNone": "Dự án chưa gắn mẫu dự toán",
   "contact": "Người liên hệ",
   "status": "Trạng thái",
   "salesOwner": "Nhân viên kinh doanh",

@@ -26,13 +26,19 @@ interface RequestFormFieldsProps {
   form: UseFormReturn<RequestFormInput>;
   /** The request being edited; absent when creating one. */
   request?: RequestDetail;
+  /** Text of a customer chosen before the form opened, e.g. by "save and create request". */
+  initialCustomerLabel?: string;
 }
 
 function customerLabel(code?: string | null, name?: string | null): string {
   return [code, name].filter(Boolean).join(" — ");
 }
 
-export function RequestFormFields({ form, request }: RequestFormFieldsProps) {
+export function RequestFormFields({
+  form,
+  request,
+  initialCustomerLabel = "",
+}: RequestFormFieldsProps) {
   const t = useTranslations("request");
   const {
     register,
@@ -42,7 +48,7 @@ export function RequestFormFields({ form, request }: RequestFormFieldsProps) {
   } = form;
 
   // The picker's popup only loads once opened, so the chosen label is kept here.
-  const [pickedLabel, setPickedLabel] = useState("");
+  const [pickedLabel, setPickedLabel] = useState(initialCustomerLabel);
 
   const customerId = Number(watch("customerId") || 0);
   const projectId = watch("projectId") ?? "";
@@ -88,6 +94,12 @@ export function RequestFormFields({ form, request }: RequestFormFieldsProps) {
     pickedProject,
     projectId,
   ]);
+  // The template belongs to the project, so it is read from whichever list holds the chosen one.
+  const chosenProject = projectId
+    ? [...(projectsQuery.data ?? []), ...projectSearchQuery.records].find(
+        (project) => String(project.id) === projectId,
+      )
+    : undefined;
   const contactOptions = useMemo(
     () =>
       (contactsQuery.data?.data ?? []).map((contact) => ({
@@ -182,6 +194,19 @@ export function RequestFormFields({ form, request }: RequestFormFieldsProps) {
         placeholder={t("placeholders.project")}
         error={errors.projectId?.message}
       />
+
+      {chosenProject ? (
+        <FormInput
+          label={t("quotationTemplate")}
+          span2
+          readOnly
+          type="text"
+          value={
+            chosenProject.quotationTemplateName ?? t("quotationTemplateNone")
+          }
+          onChange={() => {}}
+        />
+      ) : null}
 
       <FormSelect
         label={t("contact")}

@@ -7,6 +7,8 @@
   "titleField": "Title",
   "customer": "Customer",
   "project": "Project",
+  "quotationTemplate": "Quotation template",
+  "quotationTemplateNone": "This project has no quotation template",
   "contact": "Contact",
   "status": "Status",
   "salesOwner": "Sales owner",

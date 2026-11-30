@@ -9,6 +9,7 @@
   "note": "Note",
   "quotationTemplate": "Quotation template",
   "quotationTemplateNone": "None",
+  "saveAndCreateRequest": "Save and create quotation request",
   "addButton": "Add project",
   "addModalTitle": "Add new project",
   "editModalTitle": "Edit project: {code}",

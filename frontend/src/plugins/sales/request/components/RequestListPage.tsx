@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/kernel/core/auth/AuthContext";
 import { EmptyState } from "@/kernel/core/components/ui/EmptyState";
@@ -37,11 +37,13 @@ import {
 } from "@plugins/sales/request/hooks/api/useRequest";
 import { RequestPermission } from "@plugins/sales/request/permissions/request-permission.keys";
 import { requestFeature } from "@plugins/sales/request/request.feature";
+import { takeRequestDraft } from "@plugins/sales/request/utils/request-draft-handoff";
 
 import { RequestFormModal } from "./RequestFormModal";
 import { RequestTable } from "./RequestTable";
 
 import type { RequestListItem } from "@plugins/sales/request/types";
+import type { RequestDraftSeed } from "@plugins/sales/request/utils/request-draft-handoff";
 
 export function RequestListPage() {
   const t = useTranslations("request");
@@ -66,6 +68,19 @@ export function RequestListPage() {
   const [dueFrom, setDueFrom] = useListViewState("dueFrom", "");
   const [dueTo, setDueTo] = useListViewState("dueTo", "");
   const [createOpen, setCreateOpen] = useState(false);
+  const [seed, setSeed] = useState<RequestDraftSeed | null>(null);
+
+  // Arriving from "save project and create request": open the form with that project filled in.
+  useEffect(() => {
+    const handoff = takeRequestDraft();
+    if (handoff && canCreate) {
+      // The seed lives in sessionStorage, which only exists after mount, so it cannot be initial state.
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setSeed(handoff);
+      setCreateOpen(true);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
+  }, [canCreate]);
 
   const columnFilters = useTableColumnFilters({
     persistKey: "columnFilters",
@@ -227,7 +242,11 @@ export function RequestListPage() {
 
       <RequestFormModal
         isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
+        seed={seed}
+        onClose={() => {
+          setCreateOpen(false);
+          setSeed(null);
+        }}
         onCreated={openRequest}
       />
     </>

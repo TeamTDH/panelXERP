@@ -9,6 +9,7 @@ import { useOptionalAuth } from "@/kernel/core/auth/AuthContext";
 import { Modal } from "@/kernel/core/components/ui/Modal";
 import { useFormApiErrorReporter } from "@/kernel/core/hooks/useFormApiErrorReporter";
 import { useNextCodeErrorToast } from "@/kernel/core/hooks/useNextCodeErrorToast";
+import { useRouter } from "@/kernel/i18n/navigation";
 
 import {
   useCreateProject,
@@ -24,6 +25,9 @@ import {
   toProjectUpdatePayload,
 } from "@plugins/crm/project/utils/form-payload";
 import { mapProjectApiErrorsToForm } from "@plugins/crm/project/utils/map-project-api-errors";
+import { requestPageRoutes } from "@plugins/sales/request/constants";
+import { RequestPermission } from "@plugins/sales/request/permissions/request-permission.keys";
+import { stashRequestDraft } from "@plugins/sales/request/utils/request-draft-handoff";
 import { TemplatePermission } from "@plugins/sales/template/permissions/template-permission.keys";
 
 import { ProjectFormFields } from "./ProjectFormFields";
@@ -48,8 +52,10 @@ export function ProjectFormModal({
 }: ProjectFormModalProps) {
   const t = useTranslations("project");
   const tCommon = useTranslations("common");
-  const canReadTemplates =
-    useOptionalAuth()?.can(TemplatePermission.read) ?? false;
+  const auth = useOptionalAuth();
+  const router = useRouter();
+  const canReadTemplates = auth?.can(TemplatePermission.read) ?? false;
+  const canCreateRequest = auth?.can(RequestPermission.create) ?? false;
   const templatesQuery = useActiveTemplates(canReadTemplates);
   // A failed list (e.g. the template feature is off) hides the picker and leaves the stored
   // template untouched instead of clearing it.
@@ -84,7 +90,10 @@ export function ProjectFormModal({
 
   const handleApiError = useFormApiErrorReporter(form, "project.toast");
 
-  const handleSave = async (data: ProjectFormInput) => {
+  const handleSave = async (
+    data: ProjectFormInput,
+    thenCreateRequest = false,
+  ) => {
     const values = data as ProjectFormValues;
     try {
       if (project) {
@@ -96,9 +105,20 @@ export function ProjectFormModal({
           }),
         });
       } else {
-        await createMutation.mutateAsync(
+        const created = await createMutation.mutateAsync(
           toProjectCreatePayload(values, { templateEnabled }),
         );
+        if (thenCreateRequest) {
+          // The request list opens its create form with this customer and project filled in.
+          stashRequestDraft({
+            customerId: created.customerId,
+            customerLabel: [created.customerCode, created.customerName]
+              .filter(Boolean)
+              .join(" — "),
+            projectId: created.id,
+          });
+          router.push(requestPageRoutes.list);
+        }
       }
       onClose();
     } catch (error: unknown) {
@@ -122,9 +142,19 @@ export function ProjectFormModal({
           ? t("editModalTitle", { code: project.code })
           : t("addModalTitle")
       }
-      onSubmit={form.handleSubmit(handleSave)}
+      onSubmit={form.handleSubmit((data) => handleSave(data))}
       submitLabel={tCommon("save")}
       cancelLabel={tCommon("cancel")}
+      secondaryAction={
+        canCreateRequest && !project
+          ? {
+              label: t("saveAndCreateRequest"),
+              onClick: () =>
+                void form.handleSubmit((data) => handleSave(data, true))(),
+              disabled: form.formState.isSubmitting,
+            }
+          : undefined
+      }
       wide
     >
       <ProjectFormFields

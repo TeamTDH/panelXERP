@@ -167,11 +167,21 @@ export async function getAiPrefillRun(runId: number): Promise<AiPrefillRun> {
 }
 
 /** The projects of one customer, for the project select of the request form. */
-export async function getCustomerProjectOptions(
-  customerId: number,
-): Promise<Array<{ id: number; code: string; name: string }>> {
+export async function getCustomerProjectOptions(customerId: number): Promise<
+  Array<{
+    id: number;
+    code: string;
+    name: string;
+    quotationTemplateName?: string | null;
+  }>
+> {
   const { data } = await api.get<
-    PaginatedResponse<{ id: number; code: string; name: string }>
+    PaginatedResponse<{
+      id: number;
+      code: string;
+      name: string;
+      quotationTemplateName?: string | null;
+    }>
   >(projectApiRoutes.list, {
     params: { customerId, limit: REQUEST_PICKER_LIMIT },
   });
@@ -186,6 +196,7 @@ export interface ProjectSearchOption {
   customerId: number;
   customerCode?: string | null;
   customerName?: string | null;
+  quotationTemplateName?: string | null;
 }
 
 /**
