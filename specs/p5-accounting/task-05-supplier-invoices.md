@@ -1,6 +1,6 @@
 # Task 05 — Supplier invoices attached to purchase orders
 
-Status: pending
+Status: done
 
 ## Outcome
 An accountant records manual supplier invoices (number, date, optional due date, amount) on an approved-or-later purchase order and can void them; the system enforces status, duplicate numbers per supplier and the PO total; the stock receipt flow is untouched.
@@ -43,4 +43,27 @@ An accountant records manual supplier invoices (number, date, optional due date,
 On a failed Step or Verification Plan run: stop; do not widen scope, change the Command, or weaken a test; record observed versus expected; repair only the cited cause; after three failed rounds, stop and ask the user.
 
 ## Receipt
-<!-- Fill only after execution; see canonical form below. -->
+
+Verification: PASS
+Command: docker compose exec -T backend sh -c "test -f src/plugins/accounting/payable/services/supplier-invoice.service.spec.ts && test -f src/plugins/accounting/payable/services/supplier-invoice-race.spec.ts && test -f src/plugins/accounting/payable/payable.controller.spec.ts && test -f src/plugins/inventory/_shared/ports/purchase-order-finance.port.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/inventory src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations" && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v "$(pwd -W)/backend:/backend:ro" frontend npx vitest run src/kernel/langs/tests/permission-labels.test.ts && docker compose exec -T postgres sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -tAc \"select count(*) from roles where (code = 'accountant' and not permissions ? 'payable:*') or (code in ('sales','salesManager') and not permissions ? 'receivable:read')\""
+Exit: 0
+Base: 0fe86faa6d54624ba749f585e749d6f6a8216524
+Head: ea8d9500a47beb6b9f0978ce13848abdef511e1d636b1bf2e05b331f088d0976
+```text
+$ docker compose exec -T backend sh -c "test -f src/plugins/accounting/payable/services/supplier-invoice.service.spec.ts && test -f src/plugins/accounting/payable/services/supplier-invoice-race.spec.ts && test -f src/plugins/accounting/payable/payable.controller.spec.ts && test -f src/plugins/inventory/_shared/ports/purchase-order-finance.port.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/inventory src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations" && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v "$(pwd -W)/backend:/backend:ro" frontend npx vitest run src/kernel/langs/tests/permission-labels.test.ts && docker compose exec -T postgres sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -tAc \"select count(*) from roles where (code = 'accountant' and not permissions ? 'payable:*') or (code in ('sales','salesManager') and not permissions ? 'receivable:read')\""
+No migrations are pending
+[seed-runner] All seeds completed.
+PASS src/plugins/accounting/payable/services/supplier-invoice.service.spec.ts
+PASS src/plugins/accounting/payable/services/supplier-invoice-race.spec.ts
+PASS src/plugins/accounting/payable/payable.controller.spec.ts
+PASS src/plugins/inventory/_shared/ports/purchase-order-finance.port.spec.ts
+PASS src/kernel/core/database/soft-delete-unique-index.spec.ts
+Test Suites: 50 passed, 50 total
+Tests:       621 passed, 621 total
+Migration filename check passed (60 files).
+BACKEND_EXIT=0
+ Test Files  1 passed (1)
+VITEST_EXIT=0
+0
+PSQL_EXIT=0
+```

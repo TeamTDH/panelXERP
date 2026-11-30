@@ -1,3 +1,5 @@
+import { PayableModule } from '@plugins/accounting/payable/payable.module';
+import { payablePermissions } from '@plugins/accounting/payable/permissions/payable.permissions';
 import { receivablePermissions } from '@plugins/accounting/receivable/permissions/receivable.permissions';
 import { ReceivableModule } from '@plugins/accounting/receivable/receivable.module';
 
@@ -10,5 +12,15 @@ export const RECEIVABLE_FEATURE: ErpFeature = {
   permissions: receivablePermissions,
 };
 
+export const PAYABLE_FEATURE: ErpFeature = {
+  key: 'payable',
+  plugin: 'accounting',
+  module: PayableModule,
+  permissions: payablePermissions,
+};
+
 /** Accounting feature catalog — a feature left out of ENABLED_FEATURES loses its routes and migrations. */
-export const ACCOUNTING_FEATURES: ErpFeature[] = [RECEIVABLE_FEATURE];
+export const ACCOUNTING_FEATURES: ErpFeature[] = [
+  RECEIVABLE_FEATURE,
+  PAYABLE_FEATURE,
+];

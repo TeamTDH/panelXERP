@@ -40,7 +40,7 @@ export const describeWithDatabase =
   process.env.SKIP_DB_SPECS === '1' ? describe.skip : describe;
 
 /** The seeded accounts the specs act as, with the role whose seeded permissions they hold. */
-const ACTORS = {
+export const ACTORS = {
   accountant: { username: 'accountant_a', role: 'accountant' },
   director: { username: 'director', role: 'director' },
   admin: { username: 'admin', role: 'admin' },
@@ -63,14 +63,14 @@ export type ReceivableActor = keyof typeof ACTORS;
 
 export const ACTOR_NAMES = Object.keys(ACTORS) as ReceivableActor[];
 
-interface ActorIdentity {
+export interface ActorIdentity {
   userId: number;
   role: string;
   permissions: string[];
 }
 
 /** Stands in for the JWT guard: the actor travels in a header instead of a token. */
-class HeaderAuthGuard implements CanActivate {
+export class HeaderAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context
       .switchToHttp()
