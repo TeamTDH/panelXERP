@@ -244,4 +244,32 @@ describeWithDatabase('Receivable routes (real Postgres)', () => {
       await d.read('orders/abc').expect(400);
     });
   });
+
+  describe('a path id that no row can have', () => {
+    const asId = (id: string) => id as unknown as number;
+
+    it.each(['0', '-1', '2147483648', '99999999999'])(
+      'answers 400 for %s on every route that takes one',
+      async (id) => {
+        const body = { name: 'Đợt', amount: 1000, dueDate: '2031-06-30' };
+        const calls = [
+          () => d.post(asId(id), body),
+          () => d.patch(asId(id), { name: 'x' }),
+          () => d.del(asId(id)),
+          () => d.invoice(asId(id), d.invoiceBody(1000)),
+          () => d.voidInvoice(asId(id)),
+          () => d.collect(asId(id), d.collectionBody(1000)),
+          () => d.voidCollection(asId(id)),
+          () => d.read(`orders/${id}`),
+        ];
+        for (const call of calls) await call().expect(400);
+      },
+    );
+
+    it('answers 404 for the largest id no row has', async () => {
+      await d.read('orders/2147483647').expect(404);
+      await d.del(2147483647).expect(404);
+      await d.voidInvoice(2147483647).expect(404);
+    });
+  });
 });

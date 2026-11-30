@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -25,6 +24,7 @@ import {
   RequirePermission,
 } from '@kernel/core/auth/decorators/auth.decorators';
 
+import { DbIdPipe } from '@plugins/accounting/_shared/pipes/db-id.pipe';
 import {
   CreateCustomerCollectionDto,
   CreateCustomerInvoiceDto,
@@ -99,7 +99,7 @@ export class ReceivableController {
     description: 'No such order in the caller’s scope',
   })
   getOrder(
-    @Param('orderId', ParseIntPipe) orderId: number,
+    @Param('orderId', DbIdPipe) orderId: number,
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.queries.getOrder(orderId, user);
@@ -132,7 +132,7 @@ export class ReceivableController {
     description: 'The order is cancelled, or the milestones exceed its total',
   })
   create(
-    @Param('orderId', ParseIntPipe) orderId: number,
+    @Param('orderId', DbIdPipe) orderId: number,
     @Body() dto: CreatePaymentMilestoneDto,
     @CurrentUser() user: AuthUserPayload,
   ) {
@@ -163,7 +163,7 @@ export class ReceivableController {
       'The order is cancelled, the milestones exceed its total, or the amount is below what is invoiced',
   })
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @Body() dto: UpdatePaymentMilestoneDto,
     @CurrentUser() user: AuthUserPayload,
   ) {
@@ -193,7 +193,7 @@ export class ReceivableController {
     description: 'The order is cancelled, or the milestone has live children',
   })
   async remove(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @CurrentUser() user: AuthUserPayload,
   ): Promise<void> {
     await this.milestones.remove(id, user);
@@ -227,7 +227,7 @@ export class ReceivableController {
       'The order is cancelled, the number is taken, or the amount exceeds what is left',
   })
   createInvoice(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @Body() dto: CreateCustomerInvoiceDto,
     @CurrentUser() user: AuthUserPayload,
   ) {
@@ -260,7 +260,7 @@ export class ReceivableController {
       'Already void, or collections would exceed what remains invoiced',
   })
   voidInvoice(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @Body() dto: VoidEntryDto,
     @CurrentUser() user: AuthUserPayload,
   ) {
@@ -296,7 +296,7 @@ export class ReceivableController {
       'The order is cancelled, the amount exceeds the remaining balance, or the request id is used with another body',
   })
   async createCollection(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @Body() dto: CreateCustomerCollectionDto,
     @CurrentUser() user: AuthUserPayload,
     @Res({ passthrough: true }) res: Response,
@@ -332,7 +332,7 @@ export class ReceivableController {
   })
   @ApiResponse({ status: 409, description: 'Already void' })
   voidCollection(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', DbIdPipe) id: number,
     @Body() dto: VoidEntryDto,
     @CurrentUser() user: AuthUserPayload,
   ) {
