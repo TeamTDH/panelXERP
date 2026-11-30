@@ -3882,6 +3882,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/receivables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer-debt list
+         * @description Orders with a payment schedule and what is still to collect, overdue first; with planned=no, the orders still to be scheduled. Sales see only the orders they own.
+         */
+        get: operations["ReceivableController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One order’s payment page
+         * @description The order header, its milestones with their invoices and collections (voided rows flagged and left out of the figures), and the order figures. Without receivable:manage the collection notes and void reasons are left out.
+         */
+        get: operations["ReceivableController_getOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/orders/{orderId}/milestones": {
         parameters: {
             query?: never;
@@ -14071,6 +14111,83 @@ export interface operations {
                 content?: never;
             };
             /** @description File not found, or outside the caller’s scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_list: {
+        parameters: {
+            query?: {
+                /** @description Order code, customer or project; accents and case are ignored. An empty value means no search */
+                search?: string;
+                /** @description Orders with a milestone still to collect: overdue (due before today) or upcoming (due today up to 3 days ahead) */
+                dueState?: "any" | "upcoming" | "overdue";
+                /** @description Open: something left to collect; settled: all of it collected */
+                balance?: "open" | "settled" | "any";
+                /** @description yes: orders with a payment schedule; no: orders still to be scheduled (due state and balance do not apply) */
+                planned?: "yes" | "no";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of orders with their figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A filter value out of bounds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceivableController_getOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order’s payment page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden — requires receivable:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order in the caller’s scope */
             404: {
                 headers: {
                     [name: string]: unknown;

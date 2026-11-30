@@ -11932,6 +11932,142 @@
         ]
       }
     },
+    "/api/v1/accounting/receivables": {
+      "get": {
+        "description": "Orders with a payment schedule and what is still to collect, overdue first; with planned=no, the orders still to be scheduled. Sales see only the orders they own.",
+        "operationId": "ReceivableController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Order code, customer or project; accents and case are ignored. An empty value means no search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueState",
+            "required": false,
+            "in": "query",
+            "description": "Orders with a milestone still to collect: overdue (due before today) or upcoming (due today up to 3 days ahead)",
+            "schema": {
+              "default": "any",
+              "type": "string",
+              "enum": [
+                "any",
+                "upcoming",
+                "overdue"
+              ]
+            }
+          },
+          {
+            "name": "balance",
+            "required": false,
+            "in": "query",
+            "description": "Open: something left to collect; settled: all of it collected",
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "settled",
+                "any"
+              ]
+            }
+          },
+          {
+            "name": "planned",
+            "required": false,
+            "in": "query",
+            "description": "yes: orders with a payment schedule; no: orders still to be scheduled (due state and balance do not apply)",
+            "schema": {
+              "default": "yes",
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of orders with their figures"
+          },
+          "400": {
+            "description": "A filter value out of bounds"
+          },
+          "403": {
+            "description": "Forbidden — requires receivable:read"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The customer-debt list",
+        "tags": [
+          "accounting/receivable"
+        ]
+      }
+    },
+    "/api/v1/accounting/orders/{orderId}": {
+      "get": {
+        "description": "The order header, its milestones with their invoices and collections (voided rows flagged and left out of the figures), and the order figures. Without receivable:manage the collection notes and void reasons are left out.",
+        "operationId": "ReceivableController_getOrder",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order’s payment page"
+          },
+          "403": {
+            "description": "Forbidden — requires receivable:read"
+          },
+          "404": {
+            "description": "No such order in the caller’s scope"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One order’s payment page",
+        "tags": [
+          "accounting/receivable"
+        ]
+      }
+    },
     "/api/v1/accounting/orders/{orderId}/milestones": {
       "post": {
         "description": "Name, due date and exactly one of percent or amount. The amount is whole dong; the schedule never exceeds the order total.",
