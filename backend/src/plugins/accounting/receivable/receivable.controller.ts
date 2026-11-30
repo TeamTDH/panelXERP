@@ -2,11 +2,13 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Res,
 } from '@nestjs/common';
 import {
@@ -32,10 +34,15 @@ import {
   CreatePaymentMilestoneDto,
   UpdatePaymentMilestoneDto,
 } from '@plugins/accounting/receivable/dto/payment-milestone.dto';
-import { RECEIVABLE_MANAGE } from '@plugins/accounting/receivable/permissions/receivable.permissions';
+import { ReceivableFilterDto } from '@plugins/accounting/receivable/dto/receivable-filter.dto';
+import {
+  RECEIVABLE_MANAGE,
+  RECEIVABLE_READ,
+} from '@plugins/accounting/receivable/permissions/receivable.permissions';
 import { CustomerCollectionService } from '@plugins/accounting/receivable/services/customer-collection.service';
 import { CustomerInvoiceService } from '@plugins/accounting/receivable/services/customer-invoice.service';
 import { PaymentMilestoneService } from '@plugins/accounting/receivable/services/payment-milestone.service';
+import { ReceivableQueryService } from '@plugins/accounting/receivable/services/receivable-query.service';
 
 import type { AuthUserPayload } from '@kernel/core/auth/decorators/auth.decorators';
 import type { Response } from 'express';
@@ -48,7 +55,55 @@ export class ReceivableController {
     private readonly milestones: PaymentMilestoneService,
     private readonly invoices: CustomerInvoiceService,
     private readonly collections: CustomerCollectionService,
+    private readonly queries: ReceivableQueryService,
   ) {}
+
+  @Get('receivables')
+  @RequirePermission(RECEIVABLE_READ)
+  @ApiOperation({
+    summary: 'The customer-debt list',
+    description:
+      'Orders with a payment schedule and what is still to collect, overdue first; with planned=no, the orders still to be scheduled. Sales see only the orders they own.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'A page of orders with their figures',
+  })
+  @ApiResponse({ status: 400, description: 'A filter value out of bounds' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires receivable:read',
+  })
+  list(
+    @Query() query: ReceivableFilterDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.queries.list(query, user);
+  }
+
+  @Get('orders/:orderId')
+  @RequirePermission(RECEIVABLE_READ)
+  @ApiOperation({
+    summary: 'One order’s payment page',
+    description:
+      'The order header, its milestones with their invoices and collections (voided rows flagged and left out of the figures), and the order figures. Without receivable:manage the collection notes and void reasons are left out.',
+  })
+  @ApiParam({ name: 'orderId', type: Number })
+  @ApiResponse({ status: 200, description: 'The order’s payment page' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires receivable:read',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'No such order in the caller’s scope',
+  })
+  getOrder(
+    @Param('orderId', ParseIntPipe) orderId: number,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.queries.getOrder(orderId, user);
+  }
 
   @Post('orders/:orderId/milestones')
   @RequirePermission(RECEIVABLE_MANAGE)

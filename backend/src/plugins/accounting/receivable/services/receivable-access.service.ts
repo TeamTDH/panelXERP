@@ -6,6 +6,7 @@ import {
 
 import { DataScopeService } from '@shared/services/data-scope.service';
 
+import { orderScopeSql } from '@plugins/accounting/receivable/services/receivable-scope.util';
 import {
   LockedFinanceOrder,
   OrderFinancePort,
@@ -107,15 +108,11 @@ export class ReceivableAccess {
   }
 
   private reach(actor: AuthUserPayload): { sql: string; params: unknown[] } {
-    switch (this.dataScope.scopeOf(actor)) {
-      case 'all':
-      case 'material':
-        return { sql: 'TRUE', params: [] };
-      case 'ownSales':
-        return this.orders.ownerScopeCondition('o.id', actor, 1);
-      case 'assignedEngineer':
-      case 'assignedTechnician':
-        return { sql: 'FALSE', params: [] };
-    }
+    return orderScopeSql(
+      this.dataScope.scopeOf(actor),
+      actor,
+      this.orders,
+      'o.id',
+    );
   }
 }

@@ -2,7 +2,10 @@ import { DataSource } from 'typeorm';
 
 import { queuedBehind } from '@kernel/shared/testing/queued-behind.helper-spec';
 
-import { OrderFinancePort } from '@plugins/sales/_shared/ports/order-finance.port';
+import {
+  OrderFinancePort,
+  type FinanceScope,
+} from '@plugins/sales/_shared/ports/order-finance.port';
 import {
   orderMaterialFixture,
   type OrderMaterialFixture,
@@ -121,5 +124,137 @@ describeWithDatabase('OrderFinancePort (real Postgres)', () => {
     expect(
       (updated as PromiseFulfilledResult<number>).value,
     ).toBeGreaterThanOrEqual(heldUntil);
+  });
+  describe('getHeader', () => {
+    it('reads the same header without taking the lock, and answers null for a missing order', async () => {
+      const orderId = await orderOf('delivered');
+      const holder = dataSource.createQueryRunner();
+      await holder.connect();
+      await holder.startTransaction();
+      try {
+        await port.lockForFinance(holder.manager, orderId);
+
+        // A reader on another connection is not held up by the lock above.
+        const header = await dataSource.transaction((manager) =>
+          port.getHeader(manager, orderId),
+        );
+
+        expect(header).toMatchObject({
+          id: orderId,
+          status: 'delivered',
+          total: '1080000.00',
+        });
+        expect(
+          await dataSource.transaction((manager) =>
+            port.getHeader(manager, 2147483000),
+          ),
+        ).toBeNull();
+      } finally {
+        await holder.rollbackTransaction();
+        await holder.release();
+      }
+    });
+  });
+
+  describe('listUnplanned', () => {
+    const find = (
+      search: string,
+      scope: FinanceScope,
+      extra: { excludeOrderIds?: number[]; skip?: number; take?: number } = {},
+    ) =>
+      dataSource.transaction((manager) =>
+        port.listUnplanned(
+          manager,
+          { search, excludeOrderIds: [], skip: 0, take: 50, ...extra },
+          scope,
+        ),
+      );
+    const tagged = async (status: string, owner = 'sales_a', label = '') => {
+      const id = await fixture.createOrder({
+        ownerUsername: owner,
+        status,
+        panels: [{ tag: 'MSB-01', quantity: 1, bomLines: [] }],
+      });
+      await dataSource.query(
+        `UPDATE sales_orders SET project_name = $2 WHERE id = $1`,
+        [id, projectOf(label)],
+      );
+      return id;
+    };
+    const ALL: FinanceScope = { kind: 'all' };
+    const projectOf = (label: string) => `Cầu Giấy ${fixture.tag} ${label}`;
+
+    it('lists every status but cancelled, newest first, with the owner name', async () => {
+      const ids = [];
+      for (const status of [
+        'open',
+        'in_production',
+        'delivered',
+        'completed',
+      ]) {
+        ids.push(await tagged(status, 'sales_a', 'statuses'));
+      }
+      await tagged('cancelled', 'sales_a', 'statuses');
+
+      const { rows, count } = await find(
+        `cau giay ${fixture.tag} statuses`,
+        ALL,
+      );
+
+      expect(rows.map((row) => row.id)).toEqual([...ids].reverse());
+      expect(count).toBe(4);
+      expect(rows[0].salesOwnerName).toEqual(expect.any(String));
+      expect(rows[0].total).toBe('1080000.00');
+    });
+
+    it('leaves out the excluded orders and matches accent-insensitively', async () => {
+      const kept = await tagged('open', 'sales_a', 'exclude');
+      const left = await tagged('open', 'sales_a', 'exclude');
+
+      const { rows } = await find(`cau giay ${fixture.tag} exclude`, ALL, {
+        excludeOrderIds: [left],
+      });
+
+      expect(rows.map((row) => row.id)).toEqual([kept]);
+    });
+
+    it('pages the rows and counts the whole result', async () => {
+      await tagged('open', 'sales_a', 'paging');
+      await tagged('open', 'sales_a', 'paging');
+      await tagged('open', 'sales_a', 'paging');
+
+      const { rows, count } = await find(
+        `cau giay ${fixture.tag} paging`,
+        ALL,
+        {
+          skip: 2,
+          take: 2,
+        },
+      );
+
+      expect(rows).toHaveLength(1);
+      expect(count).toBe(3);
+    });
+
+    it('reaches only the orders the owner has now, and none for the none scope', async () => {
+      const mine = await tagged('open', 'sales_a', 'scope');
+      const theirs = await tagged('open', 'sales_b', 'scope');
+      const [{ id: salesA }]: Array<{ id: number }> = await dataSource.query(
+        `SELECT id FROM users WHERE username = 'sales_a'`,
+      );
+
+      const owned = await find(`cau giay ${fixture.tag} scope`, {
+        kind: 'owner',
+        userId: salesA,
+      });
+      const none = await find(`cau giay ${fixture.tag} scope`, {
+        kind: 'none',
+      });
+
+      const ids = owned.rows.map((row) => row.id);
+      expect(ids).toContain(mine);
+      expect(ids).not.toContain(theirs);
+      expect(none).toEqual({ rows: [], count: 0 });
+    });
   });
 });

@@ -21,8 +21,10 @@ import { CustomerCollectionService } from '@plugins/accounting/receivable/servic
 import { CustomerInvoiceService } from '@plugins/accounting/receivable/services/customer-invoice.service';
 import { PaymentMilestoneService } from '@plugins/accounting/receivable/services/payment-milestone.service';
 import { ReceivableAccess } from '@plugins/accounting/receivable/services/receivable-access.service';
+import { ReceivableQueryService } from '@plugins/accounting/receivable/services/receivable-query.service';
 import { OrderFinancePort } from '@plugins/sales/_shared/ports/order-finance.port';
 import { orderMaterialFixture } from '@plugins/sales/_shared/ports/order-material-fixture.helper-spec';
+import { OrderMaterialReadPort } from '@plugins/sales/_shared/ports/order-material-read.port';
 import { OrderProductionPort } from '@plugins/sales/_shared/ports/order-production.port';
 
 import type { App } from 'supertest/types';
@@ -156,6 +158,42 @@ export interface ReceivableHarness {
     collections: VoidableRow[];
   }>;
   /** Lets an actor use a permission its role lacks, for the length of `run`. */
+  /** GET of a path under /accounting, as an actor. */
+  read(path: string, as?: ReceivableActor): request.Test;
+  /**
+   * An order whose project carries `project` (so a search finds exactly it), with the given
+   * milestones: each may be invoiced in full and collected in part.
+   */
+  scheduled(spec: {
+    total: number;
+    project: string;
+    owner?: string;
+    status?: string;
+    milestones: Array<{
+      amount: number;
+      dueDate: string;
+      invoiced?: number;
+      collected?: number;
+    }>;
+  }): Promise<{
+    orderId: number;
+    milestoneIds: number[];
+    invoiceIds: number[];
+    collectionIds: number[];
+  }>;
+  /** An order with no milestone, its project set to `project`. */
+  unscheduled(spec: {
+    total?: number;
+    project: string;
+    owner?: string;
+    status?: string;
+  }): Promise<number>;
+  /** A token no other test uses, for the project name a search then finds. */
+  token(label: string): string;
+  /** Makes `username` the current owner of the order's request. */
+  reassign(orderId: number, username: string): Promise<void>;
+  /** Soft-deletes the order's request, so the order can no longer be read back through sales. */
+  hideRequest(orderId: number): Promise<void>;
   /** The user id of a seeded actor. */
   actorId(as: ReceivableActor): number;
   withGrant<T>(
@@ -213,6 +251,8 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
       ReceivableAccess,
       OrderFinancePort,
       OrderProductionPort,
+      OrderMaterialReadPort,
+      ReceivableQueryService,
       DataScopeService,
       { provide: DataSource, useValue: dataSource },
       { provide: APP_GUARD, useClass: HeaderAuthGuard },
@@ -365,6 +405,69 @@ export async function openReceivableHarness(): Promise<ReceivableHarness> {
       };
     },
     actorId: (as) => actors[as].userId,
+    read: (path, as = 'accountant') =>
+      request(app.getHttpServer()).get(`/accounting/${path}`).set(http(as)),
+    token: (label) => `${tag}-${label}-${++invoiceSeq}`,
+    async unscheduled({ total = 1_000_000, project, owner, status }) {
+      const orderId = await harness.newOrder({ total, owner, status });
+      await dataSource.query(
+        `UPDATE sales_orders SET project_name = $2 WHERE id = $1`,
+        [orderId, project],
+      );
+      return orderId;
+    },
+    async scheduled({ total, project, owner, status, milestones }) {
+      const orderId = await harness.unscheduled({
+        total,
+        project,
+        owner,
+        status,
+      });
+      const ids = {
+        orderId,
+        milestoneIds: [] as number[],
+        invoiceIds: [] as number[],
+        collectionIds: [] as number[],
+      };
+      for (const [index, spec] of milestones.entries()) {
+        const milestone = await harness.milestone(orderId, {
+          name: `Đợt ${index + 1}`,
+          amount: spec.amount,
+          dueDate: spec.dueDate,
+        });
+        ids.milestoneIds.push(milestone.id);
+        if (!spec.invoiced) continue;
+        const invoice = await harness
+          .invoice(
+            milestone.id,
+            harness.invoiceBody(spec.invoiced, {
+              invoiceNo: harness.no(`INV-M${milestone.id}`),
+            }),
+          )
+          .expect(201);
+        ids.invoiceIds.push((invoice.body as { id: number }).id);
+        if (!spec.collected) continue;
+        const collection = await harness
+          .collect(milestone.id, harness.collectionBody(spec.collected))
+          .expect(201);
+        ids.collectionIds.push((collection.body as { id: number }).id);
+      }
+      return ids;
+    },
+    async reassign(orderId, username) {
+      await dataSource.query(
+        `UPDATE sales_requests SET sales_owner_id = (SELECT id FROM users WHERE username = $2)
+          WHERE id = (SELECT request_id FROM sales_orders WHERE id = $1)`,
+        [orderId, username],
+      );
+    },
+    async hideRequest(orderId) {
+      await dataSource.query(
+        `UPDATE sales_requests SET is_deleted = true
+          WHERE id = (SELECT request_id FROM sales_orders WHERE id = $1)`,
+        [orderId],
+      );
+    },
     async withGrant(as, permission, run) {
       const actor = actors[as];
       const before = actor.permissions;

@@ -1,6 +1,6 @@
 # Task 04 — Order payment page and customer-debt list (API)
 
-Status: pending
+Status: done
 
 ## Outcome
 Accountant, director, admin and (own orders only) sales read one order's payment page — header, milestones with their invoices and collections, and the D-10 figures — and a filtered, paged customer-debt list; orders without a payment plan can be listed so an accountant can open them.
@@ -43,4 +43,24 @@ Accountant, director, admin and (own orders only) sales read one order's payment
 On a failed Step or Verification Plan run: stop; do not widen scope, change the Command, or weaken a test; record observed versus expected; repair only the cited cause; after three failed rounds, stop and ask the user.
 
 ## Receipt
-<!-- Fill only after execution; see canonical form below. -->
+
+Verification: PASS
+Command: docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/receivable-query.service.spec.ts && test -f src/plugins/accounting/receivable/services/receivable-scope.util.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/sales/_shared src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations"
+Exit: 0
+Base: 4f9a7fe5f306c0c0e37ed661229b2637f52ff8f6
+Head: c420187c40e76138e11894a6d47f20bd36daf4e1e1979ead0b0fa877e6cab658
+```text
+$ docker compose exec -T backend sh -c "test -f src/plugins/accounting/receivable/services/receivable-query.service.spec.ts && test -f src/plugins/accounting/receivable/services/receivable-scope.util.spec.ts && npm run lint && npm run typecheck && npm run migration:run && npm run seed && npx jest --ci src/plugins/accounting src/plugins/sales/_shared src/kernel/core/database/seeds src/kernel/core/database/soft-delete-unique-index.spec.ts && npm run validate:migrations"
+No migrations are pending
+[seed-runner] All seeds completed.
+PASS src/plugins/accounting/receivable/services/receivable-query.service.spec.ts
+PASS src/plugins/accounting/receivable/services/receivable-scope.util.spec.ts
+PASS src/plugins/accounting/receivable/receivable.controller.spec.ts
+PASS src/plugins/sales/_shared/ports/order-finance.port.spec.ts
+PASS src/kernel/core/database/soft-delete-unique-index.spec.ts
+PASS src/kernel/core/database/seeds/seed-roles.panel.spec.ts
+Test Suites: 24 passed, 24 total
+Tests:       436 passed, 436 total
+Migration filename check passed (59 files).
+BACKEND_EXIT=0
+```

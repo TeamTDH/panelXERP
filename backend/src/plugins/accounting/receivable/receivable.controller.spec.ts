@@ -147,4 +147,101 @@ describeWithDatabase('Receivable routes (real Postgres)', () => {
       });
     });
   });
+  describe.each(
+    refused.filter((actor) => actor !== 'salesA' && actor !== 'salesMgr'),
+  )('%s on the read routes', (actor) => {
+    it('is refused on both (403)', async () => {
+      const orderId = await d.newOrder();
+
+      await d.read(`orders/${orderId}`, actor).expect(403);
+      await d.read('receivables', actor).expect(403);
+    });
+  });
+
+  describe.each<ReceivableActor>(['salesA', 'salesMgr', ...allowed])(
+    '%s on the read routes',
+    (actor) => {
+      it('may read the list and an order page it reaches', async () => {
+        const { orderId } = await d.scheduled({
+          total: 1_000_000,
+          project: d.token('read'),
+          owner: 'sales_a',
+          milestones: [{ amount: 1000, dueDate: '2031-06-30' }],
+        });
+
+        await d.read(`orders/${orderId}`, actor).expect(200);
+        await d.read('receivables', actor).expect(200);
+      });
+    },
+  );
+
+  describe('a bad list filter', () => {
+    it.each([
+      ['an unknown due state', 'dueState=soon'],
+      ['an empty due state', 'dueState='],
+      ['two due states', 'dueState=overdue&dueState=upcoming'],
+      ['an unknown balance', 'balance=half'],
+      ['an empty balance', 'balance='],
+      ['an unknown planned value', 'planned=maybe'],
+      ['an empty planned value', 'planned='],
+      ['page 0', 'page=0'],
+      ['a negative page', 'page=-1'],
+      ['a fractional page', 'page=1.5'],
+      ['a page that is not a number', 'page=abc'],
+      ['an empty page', 'page='],
+      ['limit 0', 'limit=0'],
+      ['limit 101', 'limit=101'],
+      ['a limit that is not a number', 'limit=ten'],
+      ['a huge page', 'page=1000000000000000000'],
+      ['a page just over the bound', 'page=1000001'],
+      ['two searches', 'search=a&search=b'],
+    ])('answers 400 for %s', async (_label, query) => {
+      await d.read(`receivables?${query}`).expect(400);
+    });
+
+    it('treats an empty or blank search as no search and returns the list', async () => {
+      await d.scheduled({
+        total: 1_000_000,
+        project: d.token('blank'),
+        milestones: [{ amount: 1000, dueDate: '2031-06-30' }],
+      });
+
+      const plain = await d.read('receivables').expect(200);
+      const empty = await d.read('receivables?search=').expect(200);
+      const blank = await d.read('receivables?search=%20%20').expect(200);
+
+      const total = (res: { body: unknown }) =>
+        (res.body as { meta: { total: number } }).meta.total;
+      // Other suites add and clean up orders at the same time, so totals are not compared with
+      // each other; the order created above stays live, so a search that filtered everything out
+      // would still leave a zero here.
+      for (const res of [plain, empty, blank]) {
+        expect(total(res)).toBeGreaterThan(0);
+      }
+      await d.read('receivables?planned=no&search=').expect(200);
+    });
+
+    it('accepts the largest page and limit and answers an empty page, not a server error', async () => {
+      const res = await d
+        .read('receivables?page=1000000&limit=100')
+        .expect(200);
+      expect((res.body as { data: unknown[] }).data).toEqual([]);
+      await d.read('receivables?page=1000000&limit=100&planned=no').expect(200);
+    });
+
+    it('accepts limit 100 and every documented value', async () => {
+      await d
+        .read(
+          'receivables?limit=100&page=1&dueState=any&balance=any&planned=yes',
+        )
+        .expect(200);
+      await d
+        .read('receivables?dueState=upcoming&balance=settled&planned=no')
+        .expect(200);
+    });
+
+    it('answers 400 for an order id that is not a number', async () => {
+      await d.read('orders/abc').expect(400);
+    });
+  });
 });
