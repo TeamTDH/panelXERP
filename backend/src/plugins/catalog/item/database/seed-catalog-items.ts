@@ -1,10 +1,13 @@
+import { CATALOG_PRICE_LIST } from '@plugins/catalog/item/database/catalog-price-list';
+
 import type { ItemGroup } from '@plugins/catalog/item/enums/item-group.enum';
 import type { DataSource } from 'typeorm';
 
 /**
  * `[code, name, brand, group, unit]`, transcribed from the boiler panel production orders
  * LSX-124 and LSX-126 in docs/baogia. Only a source line that carries a part number is kept;
- * a line without one is dropped, never given an invented code. Items carry no price.
+ * a line without one is dropped, never given an invented code. These carry no price of their
+ * own; the same code in the priced list fills it in.
  */
 type CatalogSeedItem = [
   code: string,
@@ -52,17 +55,30 @@ export const CATALOG_SEED_ITEMS: CatalogSeedItem[] = [
 ];
 
 /**
- * Adds the part numbers above to the catalog. A code that is already live, in any casing, is
- * left alone, so running it again adds nothing and never overwrites an edit made in the UI.
+ * Adds the part numbers above and the priced list to the catalog. A code that is already live, in
+ * any casing, keeps everything an editor set; the only thing filled in is a reference price that
+ * is still empty. Running it again adds nothing and never overwrites an edit made in the UI.
  */
 export async function seedCatalogItems(dataSource: DataSource): Promise<void> {
   await dataSource.transaction(async (manager) => {
-    for (const [code, name, brand, group, unit = 'Cái'] of CATALOG_SEED_ITEMS) {
+    const rows: Array<
+      [string, string, string | null, ItemGroup, string, number | null]
+    > = [
+      ...CATALOG_SEED_ITEMS.map(
+        ([code, name, brand, group, unit = 'Cái']) =>
+          [code, name, brand, group, unit, null] as (typeof rows)[number],
+      ),
+      ...CATALOG_PRICE_LIST,
+    ];
+    for (const row of rows) {
       await manager.query(
-        `INSERT INTO items (code, name, brand, item_group, unit)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (LOWER(code)) WHERE is_deleted = false DO NOTHING`,
-        [code, name, brand, group, unit],
+        `INSERT INTO items (code, name, brand, item_group, unit, reference_price)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (LOWER(code)) WHERE is_deleted = false
+         DO UPDATE SET reference_price = EXCLUDED.reference_price
+          WHERE items.reference_price IS NULL
+            AND EXCLUDED.reference_price IS NOT NULL`,
+        row,
       );
     }
   });
