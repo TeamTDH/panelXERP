@@ -73,7 +73,7 @@ function EstimateSectionBody({
           >
             <Link
               href={estimatePageRoutes.detail(estimate.id)}
-              className="text-brand underline"
+              className="font-semibold text-info-text underline hover:text-brand"
             >
               {estimate.code}
             </Link>

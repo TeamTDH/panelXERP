@@ -74,7 +74,7 @@ function QuotationSectionBody({
           >
             <Link
               href={quotationPageRoutes.detail(quotation.id)}
-              className="text-brand underline"
+              className="font-semibold text-info-text underline hover:text-brand"
             >
               {quotation.code}
             </Link>
