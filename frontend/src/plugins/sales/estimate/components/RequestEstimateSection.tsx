@@ -71,7 +71,10 @@ function EstimateSectionBody({
             label={t("code")}
             valueClassName="font-mono font-semibold"
           >
-            <Link href={estimatePageRoutes.detail(estimate.id)}>
+            <Link
+              href={estimatePageRoutes.detail(estimate.id)}
+              className="text-brand underline"
+            >
               {estimate.code}
             </Link>
           </DetailField>

@@ -72,7 +72,10 @@ function QuotationSectionBody({
             label={t("code")}
             valueClassName="font-mono font-semibold"
           >
-            <Link href={quotationPageRoutes.detail(quotation.id)}>
+            <Link
+              href={quotationPageRoutes.detail(quotation.id)}
+              className="text-brand underline"
+            >
               {quotation.code}
             </Link>
           </DetailField>

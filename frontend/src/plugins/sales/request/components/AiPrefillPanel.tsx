@@ -86,7 +86,10 @@ function AiPrefillBody({
               </p>
             ) : null}
             {run.estimateId ? (
-              <Link href={estimatePageRoutes.detail(run.estimateId)}>
+              <Link
+                href={estimatePageRoutes.detail(run.estimateId)}
+                className="text-brand underline"
+              >
                 {t("openEstimate")}
               </Link>
             ) : null}
