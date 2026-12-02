@@ -60,6 +60,8 @@ function bom(id: number, code: string, name: string, quantity: number) {
     itemBrand: "Schneider",
     itemUnit: "Cái",
     quantity,
+    unitCost: 10000,
+    amount: Math.round(quantity * 10000),
   };
 }
 
@@ -211,6 +213,29 @@ describe("quotation draft editor", () => {
     expect(first.getByText("Cable 3x4")).toBeInTheDocument();
     expect(first.getByText("MCCB-3P")).toBeInTheDocument();
     expect(within(screen.getByTestId("panel-bom-2")).getByText("Relay"));
+  });
+
+  it("shows each material's unit price and amount only to a user who may read prices", async () => {
+    grant(
+      QuotationPermission.read,
+      QuotationPermission.update,
+      "reference_price:read",
+    );
+    const { unmount } = renderPage();
+    await screen.findByTestId("quotation-total");
+
+    const first = within(screen.getByTestId("panel-bom-1"));
+    expect(first.getByText("Đơn giá")).toBeInTheDocument();
+    expect(first.getByText(/125\.000/)).toBeInTheDocument();
+    unmount();
+
+    grant(QuotationPermission.read, QuotationPermission.update);
+    renderPage();
+    await screen.findByTestId("quotation-total");
+
+    const hidden = within(screen.getByTestId("panel-bom-1"));
+    expect(hidden.queryByText("Đơn giá")).not.toBeInTheDocument();
+    expect(hidden.queryByText(/125\.000/)).not.toBeInTheDocument();
   });
 
   it("follows margins, discount and VAT as they are typed: the worked example totals 3.363.511", async () => {

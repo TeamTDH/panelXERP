@@ -16,6 +16,9 @@ export interface QuotationBomLineView {
   itemBrand: string | null;
   itemUnit: string;
   quantity: number;
+  /** Absent, not null, for an actor who may not read prices. */
+  unitCost?: number | null;
+  amount?: number | null;
 }
 
 export interface QuotationCostLineView {
@@ -104,6 +107,7 @@ export async function loadVersionTree(
 export function toVersionView(
   version: QuotationVersion,
   tree: VersionTree,
+  showPrices: boolean,
 ): QuotationVersionView {
   return {
     id: version.id,
@@ -143,6 +147,9 @@ export function toVersionView(
         itemBrand: bom.itemBrand ?? null,
         itemUnit: bom.itemUnit,
         quantity: bom.quantity,
+        ...(showPrices
+          ? { unitCost: bom.unitCost ?? null, amount: bom.amount ?? null }
+          : {}),
       })),
       costLines: costLines.map((cost) => ({
         id: cost.id,
@@ -226,6 +233,8 @@ export async function snapshotEstimatePanels(
           itemBrand: bom.itemBrand,
           itemUnit: bom.itemUnit,
           quantity: bom.quantity,
+          unitCost: bom.unitCost,
+          amount: bom.amount,
         }),
       ),
     );
@@ -276,6 +285,8 @@ export async function copyVersionTree(
           itemBrand: bom.itemBrand ?? null,
           itemUnit: bom.itemUnit,
           quantity: bom.quantity,
+          unitCost: bom.unitCost ?? null,
+          amount: bom.amount ?? null,
         }),
       ),
     );

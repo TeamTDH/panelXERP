@@ -3,9 +3,11 @@
 import { useTranslations } from "next-intl";
 import React from "react";
 
+import { useAuth } from "@/kernel/core/auth/AuthContext";
 import { LINE_TABLE_SCROLL_CLASS } from "@/kernel/core/components/ui/line-table-styles";
-import { formatNumber } from "@/kernel/core/lib/formatters";
+import { formatCurrency, formatNumber } from "@/kernel/core/lib/formatters";
 
+import { ItemPermission } from "@plugins/catalog/item/permissions/item-permission.keys";
 import { BOM_QUANTITY_DECIMALS } from "@plugins/sales/estimate/constants";
 
 import type { QuotationLine } from "@plugins/sales/quotation/types";
@@ -21,6 +23,8 @@ const HEAD =
 export function QuotationPanelBom({ line }: { line: QuotationLine }) {
   const t = useTranslations("quotation");
   const tEstimate = useTranslations("estimate");
+  const { can } = useAuth();
+  const canSeePrice = can(ItemPermission.referencePriceRead);
 
   if (line.bomLines.length === 0 && line.costLines.length === 0) return null;
 
@@ -36,6 +40,12 @@ export function QuotationPanelBom({ line }: { line: QuotationLine }) {
               <th className={HEAD}>{t("bom.brand")}</th>
               <th className={HEAD}>{t("bom.unit")}</th>
               <th className={`${HEAD} text-right`}>{t("bom.quantity")}</th>
+              {canSeePrice ? (
+                <>
+                  <th className={`${HEAD} text-right`}>{t("bom.unitCost")}</th>
+                  <th className={`${HEAD} text-right`}>{t("bom.amount")}</th>
+                </>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -51,6 +61,20 @@ export function QuotationPanelBom({ line }: { line: QuotationLine }) {
                     maximumFractionDigits: BOM_QUANTITY_DECIMALS,
                   })}
                 </td>
+                {canSeePrice ? (
+                  <>
+                    <td className={`${CELL} text-right tabular-nums`}>
+                      {bom.unitCost == null
+                        ? t("emptyValue")
+                        : formatCurrency(bom.unitCost)}
+                    </td>
+                    <td className={`${CELL} text-right tabular-nums`}>
+                      {bom.amount == null
+                        ? t("emptyValue")
+                        : formatCurrency(bom.amount)}
+                    </td>
+                  </>
+                ) : null}
               </tr>
             ))}
           </tbody>

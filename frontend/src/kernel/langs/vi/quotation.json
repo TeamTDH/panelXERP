@@ -61,7 +61,9 @@
     "code": "Mã",
     "brand": "Hãng",
     "unit": "ĐVT",
-    "quantity": "Số lượng"
+    "quantity": "Số lượng",
+    "unitCost": "Đơn giá",
+    "amount": "Thành tiền"
   },
   "pricing": {
     "subtotal": "Cộng tiền hàng",

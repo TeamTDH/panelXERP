@@ -43,6 +43,9 @@ export interface QuotationBomLine {
   itemBrand?: string | null;
   itemUnit: string;
   quantity: number;
+  /** Absent when the user may not read prices. */
+  unitCost?: number | null;
+  amount?: number | null;
 }
 
 export interface QuotationCostLine {

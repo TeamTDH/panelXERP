@@ -5,7 +5,8 @@ import { numericColumnTransformer } from '@shared/utils/numeric-column.transform
 /**
  * A material of the panel as the customer reads it on the quotation. Copied from the estimate
  * when the version is created and never touched again: a later estimate revision or a renamed
- * catalog item does not rewrite a quotation already issued. No prices, only what is supplied.
+ * catalog item does not rewrite a quotation already issued. The customer's PDF lists no prices;
+ * the cost columns are for the people who price the quotation.
  */
 @Entity('sales_quotation_bom_lines')
 export class QuotationBomLine {
@@ -41,4 +42,25 @@ export class QuotationBomLine {
     transformer: numericColumnTransformer,
   })
   quantity: number;
+
+  /** Cost of one unit as the estimate priced it; null on a legacy row with no matching estimate line. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'unit_cost',
+    nullable: true,
+    transformer: numericColumnTransformer,
+  })
+  unitCost?: number | null;
+
+  /** `quantity × unitCost` as the estimate computed it. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: numericColumnTransformer,
+  })
+  amount?: number | null;
 }

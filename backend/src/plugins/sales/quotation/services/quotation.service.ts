@@ -12,6 +12,7 @@ import { DataScopeService } from '@shared/services/data-scope.service';
 import { resolvePagination } from '@shared/utils/pagination.util';
 import { escapeLikePattern } from '@shared/utils/typeorm-search.util';
 
+import { canReadReferencePrice } from '@plugins/catalog/item/utils/item-price-visibility.util';
 import { CrmGateway } from '@plugins/crm/_shared/gateways/crm-gateway';
 import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
@@ -217,7 +218,7 @@ export class QuotationService {
     return Object.assign(quotation, {
       request: summary,
       versions: versions.map((version) => this.versionSummary(version)),
-      current: toVersionView(current, tree),
+      current: toVersionView(current, tree, canReadReferencePrice(actor)),
       estimateStale,
     });
   }

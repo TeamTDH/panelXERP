@@ -61,7 +61,9 @@
     "code": "Code",
     "brand": "Brand",
     "unit": "Unit",
-    "quantity": "Quantity"
+    "quantity": "Quantity",
+    "unitCost": "Unit price",
+    "amount": "Amount"
   },
   "pricing": {
     "subtotal": "Subtotal",
