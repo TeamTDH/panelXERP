@@ -134,7 +134,10 @@ export function QuotationDetailPage() {
             </span>
           </DetailField>
           <DetailField label={t("request")}>
-            <Link href={requestPageRoutes.detail(quotation.request.id)}>
+            <Link
+              href={requestPageRoutes.detail(quotation.request.id)}
+              className="font-semibold text-info-text underline hover:text-brand"
+            >
               {`${quotation.request.code} — ${quotation.request.title}`}
             </Link>
           </DetailField>

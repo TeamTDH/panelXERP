@@ -216,7 +216,10 @@ export function EstimateDetailPage() {
               </span>
             </DetailField>
             <DetailField label={t("request")}>
-              <Link href={requestPageRoutes.detail(estimate.request.id)}>
+              <Link
+                href={requestPageRoutes.detail(estimate.request.id)}
+                className="font-semibold text-info-text underline hover:text-brand"
+              >
                 {`${estimate.request.code} — ${estimate.request.title}`}
               </Link>
             </DetailField>
