@@ -187,5 +187,12 @@
     "add": "Ghi nhận phản hồi",
     "loading": "Đang tải...",
     "empty": "Chưa có phản hồi nào."
+  },
+  "preview": {
+    "title": "Xem trước báo giá",
+    "hint": "Bản nháp đã lưu, hiện theo mẫu gửi khách. Tự cập nhật sau mỗi lần lưu.",
+    "frameTitle": "Bản xem trước báo giá",
+    "error": "Không tải được bản xem trước.",
+    "downloadXlsx": "Tải bản nháp (.xlsx)"
   }
 }

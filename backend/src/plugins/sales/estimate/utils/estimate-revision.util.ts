@@ -13,7 +13,7 @@ import type { EntityManager } from 'typeorm';
 
 export interface EstimateBomLineView {
   id: number;
-  itemId: number;
+  itemId: number | null;
   itemCode: string;
   itemName: string;
   itemBrand: string | null;

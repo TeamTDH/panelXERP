@@ -107,3 +107,19 @@ export async function fetchQuotationExport(
   );
   return data;
 }
+
+/**
+ * The saved newest version as a draft-marked file. Goes through the app's authenticated client
+ * (a bare `<iframe src>` would carry no token) and takes a signal so a newer request can cancel it.
+ */
+export async function fetchQuotationPreview(
+  id: number,
+  format: QuotationExportFormat,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const { data } = await api.get<Blob>(
+    quotationApiRoutes.previewFile(id, format),
+    { responseType: "blob", signal },
+  );
+  return data;
+}

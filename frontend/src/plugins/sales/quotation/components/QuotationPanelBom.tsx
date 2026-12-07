@@ -53,7 +53,9 @@ export function QuotationPanelBom({ line }: { line: QuotationLine }) {
               <tr key={bom.id}>
                 <td className={CELL}>{index + 1}</td>
                 <td className={CELL}>{bom.itemName}</td>
-                <td className={`${CELL} font-mono`}>{bom.itemCode}</td>
+                <td className={`${CELL} font-mono`}>
+                  {bom.itemCode || t("emptyValue")}
+                </td>
                 <td className={CELL}>{bom.itemBrand || t("emptyValue")}</td>
                 <td className={CELL}>{bom.itemUnit}</td>
                 <td className={`${CELL} text-right tabular-nums`}>

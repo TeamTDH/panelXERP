@@ -101,7 +101,15 @@
     "onHand": "Tồn kho",
     "available": "Khả dụng",
     "short": "Thiếu",
-    "stockLoading": "Đang tải tồn kho"
+    "stockLoading": "Đang tải tồn kho",
+    "notInCatalog": "Chưa có trong catalog",
+    "addFreeLine": "Thêm vật tư ngoài catalog",
+    "freeLine": {
+      "name": "Tên vật tư",
+      "unit": "ĐVT",
+      "brand": "Hãng",
+      "add": "Thêm"
+    }
   },
   "review": {
     "ai": "AI",
@@ -162,5 +170,18 @@
     "amountTooLarge": "Giá trị vượt quá giới hạn cho phép.",
     "systemError": "Đã có lỗi xảy ra, vui lòng thử lại sau.",
     "forbidden": "Bạn không có quyền thực hiện chức năng này."
+  },
+  "notInCatalogList": {
+    "title": "Vật tư chưa có trong catalog",
+    "description": "Vật tư kỹ thuật nhập tay trong dự toán, để bộ phận mua hàng tạo vào catalog.",
+    "empty": "Chưa có vật tư nào cần tạo.",
+    "forbidden": "Bạn không có quyền xem danh sách này.",
+    "error": "Không tải được danh sách vật tư."
+  },
+  "layoutPreview": {
+    "title": "Xem trước báo giá",
+    "hint": "Bản nháp theo mẫu gửi khách, không hiện giá. Tự cập nhật khi bạn sửa tủ hoặc vật tư.",
+    "frameTitle": "Bản xem trước báo giá của dự toán",
+    "error": "Không tải được bản xem trước."
   }
 }

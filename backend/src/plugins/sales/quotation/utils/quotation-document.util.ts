@@ -65,7 +65,17 @@ export interface QuotationDocument {
   vatAmount: number;
   total: number;
   terms: string[];
+  /** A preview of a saved draft: every page and the sheet carry the draft mark. */
+  draft?: boolean;
+  /** A layout-only preview: no price, amount or total is printed. */
+  hidePrices?: boolean;
 }
+
+/** The mark a preview carries, so it is never mistaken for the approved quotation. */
+export const DRAFT_MARK = 'BẢN NHÁP';
+
+/** What a free-hand material (no catalog code) prints in the code column. */
+export const EMPTY_CODE = '—';
 
 export const TABLE_HEADERS = [
   'STT',

@@ -101,7 +101,15 @@
     "onHand": "On hand",
     "available": "Available",
     "short": "Short",
-    "stockLoading": "Loading stock"
+    "stockLoading": "Loading stock",
+    "notInCatalog": "Not in catalog",
+    "addFreeLine": "Add material not in catalog",
+    "freeLine": {
+      "name": "Material name",
+      "unit": "Unit",
+      "brand": "Brand",
+      "add": "Add"
+    }
   },
   "review": {
     "ai": "AI",
@@ -162,5 +170,18 @@
     "amountTooLarge": "The value exceeds the allowed limit.",
     "systemError": "Something went wrong, please try again later.",
     "forbidden": "You do not have permission to do this."
+  },
+  "notInCatalogList": {
+    "title": "Materials not in the catalog",
+    "description": "Materials engineers typed into estimates, for purchasing to create in the catalog.",
+    "empty": "No materials are waiting to be created.",
+    "forbidden": "You do not have access to this list.",
+    "error": "The material list could not be loaded."
+  },
+  "layoutPreview": {
+    "title": "Quotation preview",
+    "hint": "A draft in the customer layout, with no prices. It refreshes when you change a panel or a material.",
+    "frameTitle": "Quotation preview of the estimate",
+    "error": "The preview could not be loaded."
   }
 }

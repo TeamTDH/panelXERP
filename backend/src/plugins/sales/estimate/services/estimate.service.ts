@@ -116,6 +116,36 @@ const ITEM_IN_LIVE_ESTIMATE_SQL = `
   LIMIT 1
 `;
 
+/**
+ * Free-hand lines (no catalog item) of each live estimate's latest revision, newest first.
+ * shortcut: capped at 500 rows, add paging when purchasing has a backlog that long.
+ */
+const NOT_IN_CATALOG_SQL = `
+  SELECT line.id, line.item_name, line.item_brand, line.item_unit, line.quantity,
+         estimate.id AS estimate_id, estimate.code AS estimate_code, request.code AS request_code
+  FROM sales_estimate_bom_lines line
+  JOIN sales_estimate_panels panel ON panel.id = line.panel_id
+  JOIN sales_estimate_revisions revision ON revision.id = panel.revision_id
+  JOIN sales_estimates estimate ON estimate.id = revision.estimate_id
+    AND estimate.latest_revision = revision.revision AND estimate.is_deleted = false
+  JOIN sales_requests request ON request.id = estimate.request_id AND request.is_deleted = false
+  WHERE line.item_id IS NULL
+  ORDER BY line.id DESC
+  LIMIT 500
+`;
+
+/** One free-hand material for purchasing to create in the catalog. Carries no money. */
+export interface NotInCatalogLine {
+  id: number;
+  itemName: string;
+  itemBrand: string | null;
+  itemUnit: string;
+  quantity: number;
+  estimateId: number;
+  estimateCode: string;
+  requestCode: string;
+}
+
 @Injectable()
 export class EstimateService implements OnModuleInit {
   private readonly logger = new Logger(EstimateService.name);
@@ -170,6 +200,33 @@ export class EstimateService implements OnModuleInit {
       paginate(await this.toListItems(rows), total, page, limit),
       actor,
     );
+  }
+
+  /**
+   * Not narrowed by the request data scope: purchasing, whose scope reads no request, is the
+   * audience, and the `item:create` guard on the route is what limits who may call it.
+   */
+  async listNotInCatalog(): Promise<NotInCatalogLine[]> {
+    const rows: Array<{
+      id: number;
+      item_name: string;
+      item_brand: string | null;
+      item_unit: string;
+      quantity: string;
+      estimate_id: number;
+      estimate_code: string;
+      request_code: string;
+    }> = await this.dataSource.query(NOT_IN_CATALOG_SQL);
+    return rows.map((row) => ({
+      id: row.id,
+      itemName: row.item_name,
+      itemBrand: row.item_brand,
+      itemUnit: row.item_unit,
+      quantity: Number(row.quantity),
+      estimateId: row.estimate_id,
+      estimateCode: row.estimate_code,
+      requestCode: row.request_code,
+    }));
   }
 
   async findOne(

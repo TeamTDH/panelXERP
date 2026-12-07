@@ -187,5 +187,12 @@
     "add": "Record feedback",
     "loading": "Loading...",
     "empty": "No feedback yet."
+  },
+  "preview": {
+    "title": "Quotation preview",
+    "hint": "The saved draft in the customer layout. It refreshes after each save.",
+    "frameTitle": "Quotation preview",
+    "error": "The preview could not be loaded.",
+    "downloadXlsx": "Download draft (.xlsx)"
   }
 }

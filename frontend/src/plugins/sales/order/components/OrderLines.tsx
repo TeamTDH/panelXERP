@@ -67,8 +67,10 @@ export function OrderLines({ order }: { order: OrderDetail }) {
                         className={`${CELL} pl-6 text-text-secondary`}
                         colSpan={2}
                       >
-                        {`${bom.itemName} · ${bom.itemCode}`}
-                        {bom.itemBrand ? ` · ${bom.itemBrand}` : ""}
+                        {/* A free-hand material has no code to print. */}
+                        {[bom.itemName, bom.itemCode, bom.itemBrand]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </td>
                       <td className={`${NUMBER_CELL} text-text-secondary`}>
                         {bom.itemUnit}

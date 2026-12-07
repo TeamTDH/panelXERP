@@ -11,6 +11,7 @@ import type {
   EstimateListItem,
   EstimateListParams,
   EstimateRevision,
+  NotInCatalogLine,
   PriceBomLineDto,
   UpdateBomLineDto,
   UpdateCostLineDto,
@@ -24,6 +25,25 @@ export async function getEstimates(
     estimateApiRoutes.list,
     { params },
   );
+  return data;
+}
+
+export async function getNotInCatalogLines(): Promise<NotInCatalogLine[]> {
+  const { data } = await api.get<NotInCatalogLine[]>(
+    estimateApiRoutes.notInCatalog,
+  );
+  return data;
+}
+
+/** The price-free layout PDF; fetched with the app's api so the request carries the token. */
+export async function fetchEstimateLayoutPreview(
+  id: number,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const { data } = await api.get<Blob>(estimateApiRoutes.layoutPreview(id), {
+    responseType: "blob",
+    signal,
+  });
   return data;
 }
 

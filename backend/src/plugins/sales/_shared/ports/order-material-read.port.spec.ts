@@ -152,6 +152,36 @@ describeWithDatabase('OrderMaterialReadPort (real Postgres)', () => {
     ).toBe(0);
   });
 
+  it('leaves a free-hand estimate line out of the per-item cost instead of keying it as item 0', async () => {
+    const mixed = await fixture.createOrder({
+      ownerUsername: 'sales_a',
+      panels: [
+        {
+          tag: 'MSB-01',
+          quantity: 2,
+          bomLines: [
+            {
+              itemId,
+              itemCode: `${fixture.tag}-I`,
+              quantity: '3',
+              estimateUnitCost: '95000',
+            },
+            {
+              itemId: null,
+              itemCode: '',
+              quantity: '4',
+              estimateUnitCost: '1000',
+            },
+          ],
+        },
+      ],
+    });
+
+    const costs = await port.estimatedCostByItem(dataSource.manager, mixed);
+    expect([...costs.keys()]).toEqual([itemId]);
+    expect(Number(costs.get(itemId))).toBe(570000);
+  });
+
   it('holds the order row FOR SHARE: a writer of the row waits, another reader does not', async () => {
     const holder = dataSource.createQueryRunner();
     const other = dataSource.createQueryRunner();

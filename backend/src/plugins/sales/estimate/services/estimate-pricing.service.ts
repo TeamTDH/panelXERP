@@ -135,7 +135,10 @@ export class EstimatePricingService {
         bomLines.filter((line) => line.unitCost === 0),
       );
       if (unpriced.length > 0) {
-        const codes = [...new Set(unpriced.map((line) => line.itemCode))];
+        // A free-hand line has no code, so it is named by what the engineer typed.
+        const codes = [
+          ...new Set(unpriced.map((line) => line.itemCode || line.itemName)),
+        ];
         throw new BadRequestException(
           `Every BOM line needs a unit cost before the estimate is priced; no cost for: ${codes.join(', ')}.`,
         );

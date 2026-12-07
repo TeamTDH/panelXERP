@@ -13,6 +13,7 @@ import {
   type PanelSpec,
   type QuotationDb,
 } from '@plugins/sales/quotation/quotation-db.helper-spec';
+import * as pdfRender from '@plugins/sales/quotation/utils/quotation-pdf.render';
 
 jest.setTimeout(60_000);
 
@@ -295,6 +296,180 @@ describeWithDatabase('Quotation export against Postgres', () => {
       expect(
         file.body.toString('latin1').match(/\/Type \/Page\b/g)?.length,
       ).toBeGreaterThan(1);
+    });
+  });
+
+  describe('free-hand material in an approved export', () => {
+    it('prints a dash for the empty code, as the previews do', async () => {
+      const estimated = await db.estimatedRequest([
+        { tag: 'MSB-01', quantity: 1, unitCost: 1000, freeLine: true },
+      ]);
+      const created = await db.quotations.create(
+        { requestId: estimated.requestId },
+        db.salesA,
+      );
+      await db.approvals.submit(created.id, db.salesA);
+      await db.approvals.approve(created.id, db.manager);
+
+      const sheet = await sheetOf(
+        (await db.exports.exportXlsx(created.id, db.salesA)).body,
+      );
+
+      const bom = rowLabelled(sheet, 'B', 'Cap cable');
+      expect(bom && cellText(bom.getCell('C').value)).toBe('—');
+    });
+  });
+
+  describe('layout preview of an estimate being drafted', () => {
+    const pdfOf = (id: number, actor: QuotationDb['salesA']) =>
+      db.exports.previewEstimatePdf(id, actor);
+
+    it('renders a marked PDF of a revision that is still a draft, for the assigned engineer', async () => {
+      const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
+        priced: false,
+      });
+      // A new draft revision: what the engineer is editing now.
+      await db.estimateService.revise(estimateId, db.engineer);
+
+      const file = await pdfOf(estimateId, db.engineer);
+
+      expect(file.contentType).toBe('application/pdf');
+      expect(file.fileName).toMatch(/^DT-.*\.pdf$/);
+      expect(file.body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      expect(file.body.toString('latin1')).toContain('BeVietnamPro');
+    });
+
+    it('hands the renderer a draft document with no price in it', async () => {
+      const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
+        priced: false,
+      });
+      const render = jest.spyOn(pdfRender, 'renderQuotationPdf');
+
+      try {
+        await pdfOf(estimateId, db.engineer);
+
+        const [doc] = render.mock.calls[0];
+        expect(doc).toMatchObject({
+          draft: true,
+          hidePrices: true,
+          subtotal: 0,
+          total: 0,
+        });
+        expect(doc.panels.map((panel) => panel.amount)).toEqual([0, 0]);
+      } finally {
+        render.mockRestore();
+      }
+    });
+
+    it.each([
+      [
+        'estimate',
+        `UPDATE sales_estimates SET is_deleted = true WHERE id = $1`,
+      ],
+      [
+        'request',
+        `UPDATE sales_requests SET is_deleted = true
+         WHERE id = (SELECT request_id FROM sales_estimates WHERE id = $1)`,
+      ],
+    ])('answers 404 once its %s is deleted', async (_label, mutation) => {
+      const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
+        priced: false,
+      });
+      await expect(pdfOf(estimateId, db.salesA)).resolves.toBeDefined();
+
+      await db.dataSource.query(mutation, [estimateId]);
+
+      await expect(pdfOf(estimateId, db.salesA)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('answers 404 to a sales who does not own the request, and to an unknown estimate', async () => {
+      const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
+        priced: false,
+      });
+
+      await expect(pdfOf(estimateId, db.salesB)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(pdfOf(2_000_000_000, db.engineer)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('preview of a saved draft', () => {
+    /** A quotation left as a draft: created and priced, never submitted. */
+    const draftQuotation = async (panels: PanelSpec[] = WORKED_PANELS) => {
+      const estimated = await db.estimatedRequest(panels);
+      const created = await db.quotations.create(
+        { requestId: estimated.requestId },
+        db.salesA,
+      );
+      return created.id;
+    };
+    const countOf = (body: Buffer, pattern: RegExp) =>
+      body.toString('latin1').match(pattern)?.length ?? 0;
+
+    it('previews a draft as a PDF with the mark on every page, where the export still answers 409', async () => {
+      const id = await draftQuotation(
+        Array.from({ length: 25 }, (_, index) => ({
+          tag: `TU-${index + 1}`,
+          quantity: 1,
+          unitCost: 1000 + index,
+        })),
+      );
+
+      const file = await db.exports.previewPdf(id, db.salesA);
+
+      expect(file.contentType).toBe('application/pdf');
+      expect(file.body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      const pages = countOf(file.body, /\/Type \/Page\b/g);
+      expect(pages).toBeGreaterThan(1);
+      // The body is compressed, so the page resources carry the proof: one opacity state per page.
+      expect(countOf(file.body, /\/ExtGState <</g)).toBe(pages);
+      await expect(db.exports.exportPdf(id, db.salesA)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('previews a draft as a sheet carrying the draft mark', async () => {
+      const id = await draftQuotation();
+
+      const file = await db.exports.previewXlsx(id, db.salesA);
+
+      expect(file.contentType).toBe(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      const sheet = await sheetOf(file.body);
+      expect(sheet.getCell('A5').value).toContain('BẢN NHÁP');
+      await expect(db.exports.exportXlsx(id, db.salesA)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('prints a dash for the empty code of a free-hand material', async () => {
+      const id = await draftQuotation([
+        { tag: 'MSB-01', quantity: 1, unitCost: 1000, freeLine: true },
+      ]);
+
+      const sheet = await sheetOf(
+        (await db.exports.previewXlsx(id, db.salesA)).body,
+      );
+
+      const bom = rowLabelled(sheet, 'B', 'Cap cable');
+      expect(bom && cellText(bom.getCell('C').value)).toBe('—');
+    });
+
+    it('answers 404 to a sales who does not own the request, and to an unknown quotation', async () => {
+      const id = await draftQuotation();
+
+      await expect(db.exports.previewPdf(id, db.salesB)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(
+        db.exports.previewXlsx(2_000_000_000, db.salesA),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

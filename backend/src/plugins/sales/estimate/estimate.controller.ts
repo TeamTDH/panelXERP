@@ -24,6 +24,7 @@ import {
   RequirePermission,
 } from '@kernel/core/auth/decorators/auth.decorators';
 
+import { ITEM_CREATE } from '@plugins/catalog/item/permissions/item.permissions';
 import {
   CreateBomLineDto,
   UpdateBomLineDto,
@@ -88,6 +89,20 @@ export class EstimateController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.service.findAll(query, user);
+  }
+
+  /** Declared before `:id` so the literal path is not parsed as an estimate id. */
+  @Get('not-in-catalog')
+  @RequirePermission(ITEM_CREATE)
+  @ApiOperation({
+    summary: 'List the BOM lines that are not in the catalog',
+    description:
+      'Free-hand materials on the latest revision of each live estimate, for purchasing to create as items. Not narrowed by request ownership; carries no prices.',
+  })
+  @ApiResponse({ status: 200, description: 'Free-hand lines, newest first' })
+  @ApiResponse({ status: 403, description: 'Forbidden — requires item:create' })
+  listNotInCatalog() {
+    return this.service.listNotInCatalog();
   }
 
   @Get(':id')

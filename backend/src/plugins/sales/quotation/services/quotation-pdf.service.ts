@@ -3,11 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 import { DataScopeService } from '@shared/services/data-scope.service';
 
 import { CrmGateway } from '@plugins/crm/_shared/gateways/crm-gateway';
+import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
 import { resolveLetterhead } from '@plugins/sales/quotation/config/quotation-letterhead.config';
 import { QuotationVersion } from '@plugins/sales/quotation/entities/quotation-version.entity';
@@ -15,6 +16,7 @@ import { Quotation } from '@plugins/sales/quotation/entities/quotation.entity';
 import { DiscountType } from '@plugins/sales/quotation/enums/discount-type.enum';
 import { QUOTATION_EXPORTABLE_STATUSES } from '@plugins/sales/quotation/enums/quotation-version-status.enum';
 import {
+  EMPTY_CODE,
   exportFileName,
   toRoman,
   vietnamDateParts,
@@ -51,6 +53,7 @@ export class QuotationPdfService {
     private readonly dataScope: DataScopeService,
     private readonly crm: CrmGateway,
     private readonly users: SalesUserLookup,
+    private readonly estimates: EstimateReadPort,
   ) {}
 
   async exportXlsx(
@@ -77,12 +80,150 @@ export class QuotationPdfService {
     };
   }
 
-  /** 404 outside the data scope, 409 unless the newest version is approved or confirmed. */
+  /**
+   * The newest saved version in the customer layout, marked as a draft, whatever its status.
+   * For the page where the quotation is being priced; it is not an export and is never sent.
+   */
+  async previewXlsx(
+    id: number,
+    actor: AuthUserPayload,
+  ): Promise<QuotationExportFile> {
+    const doc = await this.load(id, actor, { preview: true });
+    return {
+      fileName: exportFileName(doc.code, 'xlsx'),
+      contentType: XLSX_CONTENT_TYPE,
+      body: await renderQuotationXlsx(doc),
+    };
+  }
+
+  async previewPdf(
+    id: number,
+    actor: AuthUserPayload,
+  ): Promise<QuotationExportFile> {
+    const doc = await this.load(id, actor, { preview: true });
+    return {
+      fileName: exportFileName(doc.code, 'pdf'),
+      contentType: PDF_CONTENT_TYPE,
+      body: await renderQuotationPdf(doc),
+    };
+  }
+
+  /**
+   * A layout-only PDF of an estimate still being edited: the customer layout with a draft mark
+   * and no price anywhere, so engineers can check how it will read. Any revision status.
+   */
+  async previewEstimatePdf(
+    estimateId: number,
+    actor: AuthUserPayload,
+  ): Promise<QuotationExportFile> {
+    // One snapshot, so the printed panels are all of the same moment.
+    const { view, request } = await this.dataSource.transaction(
+      'REPEATABLE READ',
+      async (manager) => {
+        const found = await this.estimates.getLatestRevisionView(
+          manager,
+          estimateId,
+        );
+        if (!found) throw new NotFoundException('Estimate not found');
+        const visible = this.dataScope.assertVisible(
+          actor,
+          await manager.getRepository(SalesRequest).findOne({
+            where: { id: found.requestId, isDeleted: false },
+          }),
+          'Estimate',
+        );
+        return { view: found, request: visible };
+      },
+    );
+
+    const [customer, contact, sender] = await Promise.all([
+      this.crm.getCustomerSummary(request.customerId),
+      request.contactId ? this.crm.getContactSummary(request.contactId) : null,
+      this.users.contactOf(request.salesOwnerId),
+    ]);
+    const { dd, mm, yyyy } = vietnamDateParts(new Date());
+    const doc: QuotationDocument = {
+      letterhead: resolveLetterhead(),
+      code: view.code,
+      customerName: customer?.name ?? '',
+      quotedOn: `${dd}/${mm}/${yyyy}`,
+      placeAndDate: `Hà Nội, Ngày ${dd} tháng ${mm} năm ${yyyy}`,
+      recipient: {
+        name: contact?.name ?? '',
+        phone: contact?.phone ?? '',
+        email: contact?.email ?? '',
+      },
+      sender: {
+        name: sender?.fullName ?? '',
+        phone: sender?.phone ?? '',
+        email: sender?.email ?? '',
+      },
+      panels: view.panels.map((panel, index) => ({
+        numeral: toRoman(index + 1),
+        title: [panel.tag, panel.description].filter(Boolean).join(' - '),
+        quantity: panel.quantity,
+        unitPrice: 0,
+        amount: 0,
+        bomLines: panel.bomLines.map((bom) => ({
+          description: bom.itemName,
+          code: bom.itemCode || EMPTY_CODE,
+          brand: bom.itemBrand ?? '',
+          unit: bom.itemUnit,
+          quantity: bom.quantity,
+        })),
+      })),
+      subtotal: 0,
+      discountAmount: 0,
+      discountLabel: '',
+      vatRate: 0,
+      vatAmount: 0,
+      total: 0,
+      terms: [],
+      draft: true,
+      hidePrices: true,
+    };
+    return {
+      fileName: exportFileName(doc.code, 'pdf'),
+      contentType: PDF_CONTENT_TYPE,
+      body: await renderQuotationPdf(doc),
+    };
+  }
+
+  /**
+   * 404 outside the data scope; an export answers 409 unless the newest version is approved or
+   * confirmed, a preview skips that gate and marks the document as a draft.
+   */
   private async load(
     id: number,
     actor: AuthUserPayload,
+    { preview = false }: { preview?: boolean } = {},
   ): Promise<QuotationDocument> {
-    const manager = this.dataSource.manager;
+    // A preview is read while the pricing is being saved: one snapshot keeps the printed total
+    // equal to the printed lines.
+    const { quotation, request, version, tree } = preview
+      ? await this.dataSource.transaction('REPEATABLE READ', (manager) =>
+          this.readRows(manager, id, actor, preview),
+        )
+      : await this.readRows(this.dataSource.manager, id, actor, preview);
+
+    const [customer, contact, sender] = await Promise.all([
+      this.crm.getCustomerSummary(request.customerId),
+      request.contactId ? this.crm.getContactSummary(request.contactId) : null,
+      this.users.contactOf(request.salesOwnerId),
+    ]);
+    return this.toDocument(
+      { quotation, request, version, tree },
+      { customer, contact, sender },
+      preview,
+    );
+  }
+
+  private async readRows(
+    manager: EntityManager,
+    id: number,
+    actor: AuthUserPayload,
+    preview: boolean,
+  ) {
     const quotation = await manager
       .getRepository(Quotation)
       .findOne({ where: { id, isDeleted: false } });
@@ -98,19 +239,27 @@ export class QuotationPdfService {
       where: { quotationId: quotation.id, ver: quotation.latestVer },
     });
     if (!version) throw new NotFoundException('Version not found');
-    if (!QUOTATION_EXPORTABLE_STATUSES.includes(version.status)) {
+    if (!preview && !QUOTATION_EXPORTABLE_STATUSES.includes(version.status)) {
       throw new ConflictException(
         `Version ${version.ver} is ${version.status}; only an approved or confirmed quotation can be exported.`,
       );
     }
 
-    const [tree, customer, contact, sender] = await Promise.all([
-      loadVersionTree(manager, version.id),
-      this.crm.getCustomerSummary(request.customerId),
-      request.contactId ? this.crm.getContactSummary(request.contactId) : null,
-      this.users.contactOf(request.salesOwnerId),
-    ]);
+    const tree = await loadVersionTree(manager, version.id);
+    return { quotation, request, version, tree };
+  }
 
+  private toDocument(
+    rows: Awaited<ReturnType<QuotationPdfService['readRows']>>,
+    parties: {
+      customer: Awaited<ReturnType<CrmGateway['getCustomerSummary']>>;
+      contact: Awaited<ReturnType<CrmGateway['getContactSummary']>> | null;
+      sender: Awaited<ReturnType<SalesUserLookup['contactOf']>>;
+    },
+    preview: boolean,
+  ): QuotationDocument {
+    const { quotation, version, tree } = rows;
+    const { customer, contact, sender } = parties;
     const { dd, mm, yyyy } = vietnamDateParts(
       version.decidedAt ?? version.createdAt,
     );
@@ -138,7 +287,7 @@ export class QuotationPdfService {
         amount: line.amount,
         bomLines: bomLines.map((bom) => ({
           description: bom.itemName,
-          code: bom.itemCode,
+          code: bom.itemCode || EMPTY_CODE,
           brand: bom.itemBrand ?? '',
           unit: bom.itemUnit,
           quantity: bom.quantity,
@@ -154,6 +303,7 @@ export class QuotationPdfService {
       vatAmount: version.vatAmount,
       total: version.total,
       terms: version.terms,
+      draft: preview,
     };
   }
 }

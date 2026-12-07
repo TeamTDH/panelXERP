@@ -1,6 +1,10 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useTranslations } from "next-intl";
 
@@ -18,8 +22,10 @@ import {
   deleteBomLine,
   deleteCostLine,
   deletePanel,
+  fetchEstimateLayoutPreview,
   getEstimate,
   getEstimates,
+  getNotInCatalogLines,
   completeEstimatePricing,
   reviseEstimate,
   setBomLineUnitCost,
@@ -54,6 +60,16 @@ export function useEstimateList(params: EstimateListParams = {}) {
   });
 }
 
+/** Free-hand lines for purchasing; `enabled` keeps a user without `item:create` from a 403. */
+export function useNotInCatalogLines(enabled: boolean) {
+  return useQuery({
+    queryKey: estimateQueryKeys.notInCatalog,
+    queryFn: getNotInCatalogLines,
+    enabled,
+    staleTime: DEFAULT_LIST_STALE_MS,
+  });
+}
+
 /** The estimate of one request, or none; read by the request's own page. */
 export function useEstimateOfRequest(requestId: number, enabled = true) {
   return useQuery({
@@ -72,6 +88,23 @@ export function useEstimate(id?: number | null, revision?: number) {
     queryFn: () => getEstimate(id as number, revision),
     enabled: Boolean(id),
     staleTime: 0,
+  });
+}
+
+/**
+ * The price-free layout PDF of the newest revision. A new `signature` is a new query: the old
+ * request is cancelled and the previous file stays on screen until the new one arrives.
+ */
+export function useEstimateLayoutPreview(id: number, signature: string) {
+  return useQuery({
+    queryKey: estimateQueryKeys.layoutPreview(id, signature),
+    queryFn: ({ signal }) => fetchEstimateLayoutPreview(id, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    gcTime: 0,
+    // A refocus would reload the frame and lose its scroll; only an edit refreshes it.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

@@ -34,12 +34,47 @@ export interface GetLatestSubmittedOptions {
   lock?: boolean;
 }
 
+/** An estimate as its newest revision stands, whatever that revision's status. */
+export interface EstimateRevisionView {
+  estimateId: number;
+  code: string;
+  requestId: number;
+  revision: number;
+  panels: EstimatePanelView[];
+}
+
 /**
  * How the quotation reads an estimate without knowing its tables: read-only, on the caller's
  * manager so it sees the same snapshot as the rest of the caller's transaction.
  */
 @Injectable()
 export class EstimateReadPort {
+  /**
+   * The newest revision of an estimate, draft or not, for a layout preview only: nothing built
+   * on it may be priced or sent. `null` when the estimate does not exist or is deleted.
+   */
+  async getLatestRevisionView(
+    manager: EntityManager,
+    estimateId: number,
+  ): Promise<EstimateRevisionView | null> {
+    const estimate = await manager
+      .getRepository(Estimate)
+      .findOne({ where: { id: estimateId, isDeleted: false } });
+    if (!estimate) return null;
+    const revision = await manager.getRepository(EstimateRevision).findOne({
+      where: { estimateId, revision: estimate.latestRevision },
+    });
+    if (!revision) return null;
+    const view = await loadRevisionView(manager, revision);
+    return {
+      estimateId,
+      code: estimate.code,
+      requestId: estimate.requestId,
+      revision: revision.revision,
+      panels: view.panels,
+    };
+  }
+
   /**
    * The revision of the request's estimate that is currently submitted and priced, or `null`
    * when the request has none yet (never estimated, only a draft so far, or submitted but not

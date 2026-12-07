@@ -1,15 +1,21 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { DEFAULT_LIST_STALE_MS } from "@/kernel/core/constants/list-ui";
 import { useMutationFeedback } from "@/kernel/core/hooks/useMutationFeedback";
 import { useToastMutationFeedback } from "@/kernel/core/hooks/useToastMutationFeedback";
+import { downloadBlob } from "@/kernel/core/lib/download-blob";
 
 import { quotationQueryKeys } from "@plugins/sales/quotation/constants";
 import {
   createQuotation,
+  fetchQuotationPreview,
   getQuotation,
   getQuotations,
   updateQuotationPricing,
@@ -22,6 +28,44 @@ import type {
   QuotationListParams,
   UpdateQuotationPricingDto,
 } from "@plugins/sales/quotation/types";
+
+/**
+ * The saved draft as a PDF blob. A new `refreshKey` is a new query, so the request of the old
+ * key is cancelled and its answer is never shown; the previous file stays on screen meanwhile.
+ */
+export function useQuotationPreview(
+  id: number,
+  refreshKey: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: quotationQueryKeys.preview(id, refreshKey),
+    queryFn: ({ signal }) => fetchQuotationPreview(id, "pdf", signal),
+    enabled,
+    placeholderData: keepPreviousData,
+    // A draft changes with every save: never reuse it, and do not keep old blobs around.
+    staleTime: 0,
+    gcTime: 0,
+    // The only refetch is the one a save asks for; a refocus would reload the frame and lose its scroll.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** Downloads the draft-marked sheet; the name is the quotation code made file-safe. */
+export function useDownloadQuotationPreview(id: number, code: string) {
+  const { feedback } = useQuotationToast();
+  return useMutationFeedback({
+    mutationFn: async () => {
+      const blob = await fetchQuotationPreview(id, "xlsx");
+      downloadBlob(
+        blob,
+        `${code.replace(/[^A-Za-z0-9-]+/g, "-")}-preview.xlsx`,
+      );
+    },
+    ...feedback,
+  });
+}
 
 export function useQuotationList(params: QuotationListParams = {}) {
   return useQuery({

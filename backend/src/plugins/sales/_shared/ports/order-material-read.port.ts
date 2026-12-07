@@ -194,6 +194,7 @@ export class OrderMaterialReadPort {
    * What the order's materials were estimated to cost, per item: Σ over the BOM lines of the
    * estimate revision the order was quoted from of `amount × panel quantity`, as numeric text.
    * A purchase-cost estimate, never a sales price; the caller gates it like any purchase cost.
+   * A free-hand line (no catalog item) has no item to key by and is left out.
    */
   async estimatedCostByItem(
     manager: EntityManager,
@@ -205,6 +206,7 @@ export class OrderMaterialReadPort {
          JOIN sales_estimate_panels p ON p.revision_id = o.estimate_revision_id
          JOIN sales_estimate_bom_lines b ON b.panel_id = p.id
         WHERE o.id = $1 AND o.is_deleted = false
+          AND b.item_id IS NOT NULL
         GROUP BY b.item_id`,
       [orderId],
     );

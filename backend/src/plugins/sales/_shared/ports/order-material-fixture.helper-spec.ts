@@ -139,8 +139,9 @@ export function orderMaterialFixture(
             [line, bom.itemId, bom.itemCode, bom.quantity],
           );
         }
+        // A line with no catalog item is a free-hand estimate line; it is written as such.
         const estimated = panel.bomLines.filter(
-          (bom) => bom.estimateUnitCost !== undefined && bom.itemId !== null,
+          (bom) => bom.estimateUnitCost !== undefined,
         );
         if (estimated.length > 0) {
           const estimatePanel = await one(

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseIntPipe,
@@ -26,6 +27,7 @@ import {
 
 import { buildAttachmentContentDisposition } from '@shared/utils/content-disposition.util';
 
+import { ESTIMATE_READ } from '@plugins/sales/estimate/permissions/estimate.permissions';
 import { CreateQuotationFeedbackDto } from '@plugins/sales/quotation/dto/create-quotation-feedback.dto';
 import { CreateQuotationDto } from '@plugins/sales/quotation/dto/create-quotation.dto';
 import { QuotationFilterDto } from '@plugins/sales/quotation/dto/quotation-filter.dto';
@@ -424,6 +426,83 @@ export class QuotationController {
     @CurrentUser() user: AuthUserPayload,
   ): Promise<StreamableFile> {
     return this.download(await this.exports.exportPdf(id, user));
+  }
+
+  @Get('from-estimate/:estimateId/preview.pdf')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission(ESTIMATE_READ)
+  @ApiOperation({
+    summary: 'Preview the layout of an estimate being drafted, with no prices',
+    description:
+      "The customer layout of the estimate's newest revision, whatever its status, with a draft mark and every price, amount and total left out. For engineers and sales while the estimate is edited.",
+  })
+  @ApiParam({ name: 'estimateId', type: Number })
+  @ApiResponse({ status: 200, description: 'The draft PDF, not cached' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires estimate:read',
+  })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  async previewEstimatePdf(
+    @Param('estimateId', ParseIntPipe) estimateId: number,
+    @CurrentUser() user: AuthUserPayload,
+  ): Promise<StreamableFile> {
+    return this.preview(
+      await this.exports.previewEstimatePdf(estimateId, user),
+    );
+  }
+
+  @Get(':id/preview.pdf')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission(QUOTATION_EXPORT)
+  @ApiOperation({
+    summary: 'Preview the saved newest version as a draft PDF',
+    description:
+      'The customer layout with a draft mark on every page, for the page where the quotation is priced. Reads the last saved version, not unsaved input; any status.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'The draft PDF, not cached' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires quotation:export',
+  })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  async previewPdf(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUserPayload,
+  ): Promise<StreamableFile> {
+    return this.preview(await this.exports.previewPdf(id, user));
+  }
+
+  @Get(':id/preview.xlsx')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission(QUOTATION_EXPORT)
+  @ApiOperation({
+    summary: 'Preview the saved newest version as a draft .xlsx',
+    description:
+      'The customer sheet with a draft mark in its title, for the page where the quotation is priced. Reads the last saved version; any status.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'The draft workbook, not cached' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires quotation:export',
+  })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  async previewXlsx(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUserPayload,
+  ): Promise<StreamableFile> {
+    return this.preview(await this.exports.previewXlsx(id, user));
+  }
+
+  /** Inline and uncached: the figures change with every save, and a stale draft must not be reused. */
+  private preview(file: QuotationExportFile): StreamableFile {
+    return new StreamableFile(file.body, {
+      type: file.contentType,
+      disposition: `inline; filename="${file.fileName}"`,
+      length: file.body.length,
+    });
   }
 
   private download(file: QuotationExportFile): StreamableFile {

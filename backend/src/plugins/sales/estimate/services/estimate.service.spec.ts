@@ -347,6 +347,66 @@ describe('EstimateService', () => {
       ]);
     });
 
+    it('stores a free-hand line with no item, an empty code and cost 0', async () => {
+      const fixture = buildEstimateFixture();
+      const { estimate } = await startEstimate(fixture);
+      const view = await fixture.editor.addPanel(
+        estimate.id,
+        { tag: 'P', quantity: 1 },
+        DIRECTOR,
+      );
+
+      const after = await fixture.editor.addBomLine(
+        estimate.id,
+        view.panels[0].id,
+        {
+          itemName: '  Cap cable  ',
+          itemUnit: 'm',
+          itemBrand: ' ',
+          quantity: 3,
+        },
+        DIRECTOR,
+      );
+
+      expect(after.panels[0].bomLines).toEqual([
+        expect.objectContaining({
+          itemId: null,
+          itemCode: '',
+          itemName: 'Cap cable',
+          itemBrand: null,
+          itemUnit: 'm',
+          quantity: 3,
+          unitCost: 0,
+          amount: 0,
+        }),
+      ]);
+    });
+
+    it('rejects a free-hand line without a name or unit with 400', async () => {
+      const fixture = buildEstimateFixture();
+      const { estimate } = await startEstimate(fixture);
+      const view = await fixture.editor.addPanel(
+        estimate.id,
+        { tag: 'P', quantity: 1 },
+        DIRECTOR,
+      );
+
+      for (const dto of [
+        { itemUnit: 'm', quantity: 1 },
+        { itemName: 'Cap cable', quantity: 1 },
+        { itemName: '   ', itemUnit: 'm', quantity: 1 },
+      ]) {
+        await expect(
+          fixture.editor.addBomLine(
+            estimate.id,
+            view.panels[0].id,
+            dto,
+            DIRECTOR,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+    });
+
     it('recomputes when a line changes or goes, and when the panel quantity changes', async () => {
       const fixture = buildEstimateFixture();
       const { estimate } = await startEstimate(fixture);

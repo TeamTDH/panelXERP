@@ -3,6 +3,7 @@ import { existsSync } from 'fs';
 import ExcelJS from 'exceljs';
 
 import {
+  DRAFT_MARK,
   greetingLines,
   QUOTATION_LOGO_PATH,
   TABLE_HEADERS,
@@ -100,7 +101,8 @@ function writeLetterhead(sheet: Worksheet, doc: QuotationDocument): number {
   textRow(sheet, 4, `STK: ${accounts}`, {
     height: Math.max(16.5, 16.5 * letterhead.bankAccounts.length),
   });
-  textRow(sheet, 5, 'BẢNG CHÀO GIÁ', { bold: true, size: 20, height: 39 });
+  const title = doc.draft ? `BẢNG CHÀO GIÁ - ${DRAFT_MARK}` : 'BẢNG CHÀO GIÁ';
+  textRow(sheet, 5, title, { bold: true, size: 20, height: 39 });
   textRow(sheet, 6, `Số: ${doc.code}`, { bold: true, size: 12, height: 15 });
   return 7;
 }

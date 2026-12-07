@@ -3,6 +3,7 @@
   "sidebarSales": "Sales",
   "requests": "Quote requests",
   "estimates": "Estimates",
+  "estimatesNotInCatalog": "Materials not in catalog",
   "quotations": "Quotations",
   "templates": "Quotation templates",
   "orders": "Orders"

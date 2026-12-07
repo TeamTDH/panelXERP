@@ -483,7 +483,9 @@ describe("who may write", () => {
 
     expect(screen.getByText(viEstimate.cost.title)).toBeInTheDocument();
     expect(screen.getAllByText("Nhân công").length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Số tiền Nhân công")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Số tiền Nhân công"),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: viEstimate.cost.add }),
     ).not.toBeInTheDocument();

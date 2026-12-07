@@ -45,6 +45,12 @@ const ENGINEER = actor(30, 'engineer');
 const LEAD = actor(40, 'engineeringLead');
 const PURCHASING = actor(50, 'purchasing');
 const DIRECTOR = actor(51, 'director');
+/** Reads quotations but may not export or preview them: no seeded role is cut exactly there. */
+const READ_ONLY = JSON.stringify({
+  userId: 60,
+  role: 'sales',
+  permissions: ['quotation:read'],
+});
 const ADMIN = JSON.stringify({
   userId: 1,
   role: 'admin',
@@ -79,7 +85,13 @@ describe('QuotationController', () => {
     cancel: jest.fn(),
   };
   const feedback = { list: jest.fn(), add: jest.fn() };
-  const exports = { exportXlsx: jest.fn(), exportPdf: jest.fn() };
+  const exports = {
+    exportXlsx: jest.fn(),
+    exportPdf: jest.fn(),
+    previewXlsx: jest.fn(),
+    previewPdf: jest.fn(),
+    previewEstimatePdf: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -104,6 +116,21 @@ describe('QuotationController', () => {
       fileName: '03-25102026-BG.pdf',
       contentType: 'application/pdf',
       body: Buffer.from('%PDF-'),
+    });
+    exports.previewPdf.mockResolvedValue({
+      fileName: '03-25102026-BG.pdf',
+      contentType: 'application/pdf',
+      body: Buffer.from('%PDF-'),
+    });
+    exports.previewEstimatePdf.mockResolvedValue({
+      fileName: 'DT-2026-0001.pdf',
+      contentType: 'application/pdf',
+      body: Buffer.from('%PDF-'),
+    });
+    exports.previewXlsx.mockResolvedValue({
+      fileName: '03-25102026-BG.xlsx',
+      contentType: 'application/xlsx-test',
+      body: Buffer.from('xlsx'),
     });
     const moduleRef = await Test.createTestingModule({
       controllers: [QuotationController],
@@ -166,6 +193,9 @@ describe('QuotationController', () => {
       ['addFeedback', 'quotation:update'],
       ['exportXlsx', 'quotation:export'],
       ['exportPdf', 'quotation:export'],
+      ['previewXlsx', 'quotation:export'],
+      ['previewPdf', 'quotation:export'],
+      ['previewEstimatePdf', 'estimate:read'],
     ])('guards QuotationController.%s with %s', (handler, permission) => {
       const method = Object.getOwnPropertyDescriptor(
         QuotationController.prototype,
@@ -323,6 +353,8 @@ describe('QuotationController', () => {
       ],
       ['get', '/1/export.xlsx'],
       ['get', '/1/export.pdf'],
+      ['get', '/1/preview.xlsx'],
+      ['get', '/1/preview.pdf'],
     ];
     const call = (
       [method, path, body]: [string, string, object?],
@@ -430,6 +462,34 @@ describe('QuotationController', () => {
         terms: Array.from({ length: 21 }, () => 'term'),
       }).expect(400);
       expect(versions.updatePricing).toHaveBeenCalledTimes(1);
+    });
+
+    it('serves the previews inline, uncached, to an exporter, and 403 to a reader without quotation:export', async () => {
+      const pdf = await get('/1/preview.pdf', SALES_A).expect(200);
+      expect(pdf.headers['content-type']).toContain('application/pdf');
+      expect(pdf.headers['content-disposition']).toContain('inline');
+      expect(pdf.headers['cache-control']).toContain('no-store');
+      await get('/1/preview.xlsx', SALES_A).expect(200);
+      expect(exports.previewPdf).toHaveBeenCalledTimes(1);
+      expect(exports.previewXlsx).toHaveBeenCalledTimes(1);
+
+      // quotation:read alone is not enough: the preview carries every figure the export does.
+      await get('/1/preview.pdf', READ_ONLY).expect(403);
+      await get('/1/preview.xlsx', READ_ONLY).expect(403);
+      expect(exports.previewPdf).toHaveBeenCalledTimes(1);
+      expect(exports.previewXlsx).toHaveBeenCalledTimes(1);
+    });
+
+    it('serves the price-free estimate layout to engineers and sales, and 403 to purchasing', async () => {
+      for (const token of [ENGINEER, SALES_A, MANAGER]) {
+        const res = await get('/from-estimate/9/preview.pdf', token).expect(
+          200,
+        );
+        expect(res.headers['content-type']).toContain('application/pdf');
+        expect(res.headers['cache-control']).toContain('no-store');
+      }
+      await get('/from-estimate/9/preview.pdf', PURCHASING).expect(403);
+      expect(exports.previewEstimatePdf).toHaveBeenCalledTimes(3);
     });
 
     it('serves the exports as attachments with the right content type', async () => {

@@ -14,9 +14,11 @@ export class EstimateBomLine {
   @Column({ type: 'int', name: 'panel_id' })
   panelId: number;
 
-  @Column({ type: 'int', name: 'item_id' })
-  itemId: number;
+  /** Null for a free-hand line: a material the engineer typed in that is not in the catalog. */
+  @Column({ type: 'int', name: 'item_id', nullable: true })
+  itemId: number | null;
 
+  /** Empty for a free-hand line; shown as "—". */
   @Column({ type: 'varchar', length: 64, name: 'item_code' })
   itemCode: string;
 

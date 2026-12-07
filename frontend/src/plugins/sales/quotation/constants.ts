@@ -78,6 +78,8 @@ export const quotationApiRoutes = {
   feedback: (id: number | string) => `/sales/quotations/${id}/feedback`,
   exportFile: (id: number | string, format: QuotationExportFormat) =>
     `/sales/quotations/${id}/export.${format}`,
+  previewFile: (id: number | string, format: QuotationExportFormat) =>
+    `/sales/quotations/${id}/preview.${format}`,
 } as const;
 
 /** The state-changing POST routes of one quotation. */
@@ -100,6 +102,9 @@ export const quotationQueryKeys = {
   detailAll: (id: number | string) => [...quotationQueryKeys.all, id] as const,
   feedback: (id: number | string) =>
     [...quotationQueryKeys.all, id, "feedback"] as const,
+  /** `refreshKey` changes after each save, so a new key is a new fetch of the saved draft. Kept out of `detailAll` so a detail invalidation does not refetch it. */
+  preview: (id: number | string, refreshKey: number) =>
+    [...quotationQueryKeys.all, "preview", id, refreshKey] as const,
   ofRequest: (requestId: number | string) =>
     [...quotationQueryKeys.all, "request", requestId] as const,
 };

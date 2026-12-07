@@ -32,6 +32,7 @@ import { requestPageRoutes } from "@plugins/sales/request/constants";
 import { QuotationApprovalPanel } from "./approval/QuotationApprovalPanel";
 import { QuotationTermsEditor } from "./approval/QuotationTermsEditor";
 import { QuotationFeedbackLog } from "./feedback/QuotationFeedbackLog";
+import { QuotationPreviewPanel } from "./QuotationPreviewPanel";
 import { QuotationPricingEditor } from "./QuotationPricingEditor";
 import { QuotationStatusBadge } from "./QuotationStatusBadge";
 
@@ -44,6 +45,9 @@ export function QuotationDetailPage() {
   const [pinnedVer, setPinnedVer] = useState<number | undefined>();
   const [unsavedPricing, setUnsavedPricing] = useState(false);
   const [unsavedTerms, setUnsavedTerms] = useState(false);
+  /** Bumped by each successful pricing or terms save: the preview fetches the saved draft again. */
+  const [previewKey, setPreviewKey] = useState(0);
+  const refreshPreview = () => setPreviewKey((key) => key + 1);
 
   const quotationQuery = useQuotation(quotationId, pinnedVer);
   const save = useUpdateQuotationPricing(quotationId ?? 0, pinnedVer);
@@ -207,7 +211,7 @@ export function QuotationDetailPage() {
         version={version}
         editable={editable}
         saving={save.isPending}
-        onSave={(dto) => save.mutate(dto)}
+        onSave={(dto) => save.mutate(dto, { onSuccess: refreshPreview })}
         onDirtyChange={setUnsavedPricing}
       />
 
@@ -216,9 +220,19 @@ export function QuotationDetailPage() {
         version={version}
         editable={editable}
         saving={save.isPending}
-        onSave={(terms) => save.mutate({ terms })}
+        onSave={(terms) =>
+          save.mutate({ terms }, { onSuccess: refreshPreview })
+        }
         onDirtyChange={setUnsavedTerms}
       />
+
+      {isDraft && isLatest ? (
+        <QuotationPreviewPanel
+          quotationId={quotation.id}
+          code={quotation.code}
+          refreshKey={previewKey}
+        />
+      ) : null}
 
       <QuotationFeedbackLog quotationId={quotation.id} />
     </DetailPageLayout>

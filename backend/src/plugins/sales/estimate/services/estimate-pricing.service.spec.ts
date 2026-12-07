@@ -357,6 +357,41 @@ describe('EstimatePricingService', () => {
       await expect(refused).rejects.toThrow(second?.code);
     });
 
+    it('names a free-hand line by its name, and lets sales price it like any other line', async () => {
+      const fixture = buildEstimateFixture();
+      const request = fixture.requestAt(RequestStatus.ASSIGNED);
+      const estimate = await fixture.service.create(
+        { requestId: request.id },
+        ENGINEER_A,
+      );
+      const view = await fixture.editor.addPanel(
+        estimate.id,
+        { tag: 'MSB-01', quantity: 1 },
+        ENGINEER_A,
+      );
+      await fixture.editor.addBomLine(
+        estimate.id,
+        view.panels[0].id,
+        { itemName: 'Cap cable', itemUnit: 'm', quantity: 2 },
+        ENGINEER_A,
+      );
+      const submitted = await fixture.service.submit(estimate.id, ENGINEER_A);
+      const lineId = submitted.current.panels[0].bomLines[0].id;
+
+      const refused = fixture.pricing.complete(estimate.id, PRICER_SALES_A);
+      await expect(refused).rejects.toBeInstanceOf(BadRequestException);
+      await expect(refused).rejects.toThrow('Cap cable');
+
+      await fixture.pricing.setUnitCost(
+        estimate.id,
+        lineId,
+        { unitCost: 40 },
+        PRICER_SALES_A,
+      );
+      const done = await fixture.pricing.complete(estimate.id, PRICER_SALES_A);
+      expect(done.pricedAt).toBeInstanceOf(Date);
+    });
+
     it('answers 409 to a second complete and to every price edit after the first', async () => {
       const fixture = buildEstimateFixture();
       const { estimate, panelId, pricedLineId } =

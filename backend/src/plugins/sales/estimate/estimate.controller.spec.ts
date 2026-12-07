@@ -184,6 +184,7 @@ describe('EstimateController', () => {
   describe('permissions', () => {
     it.each([
       ['findAll', 'estimate:read'],
+      ['listNotInCatalog', 'item:create'],
       ['findOne', 'estimate:read'],
       ['create', 'estimate:create'],
       ['revise', 'estimate:create'],
@@ -209,6 +210,38 @@ describe('EstimateController', () => {
       expect(Reflect.getMetadata(PERMISSIONS_KEY, method)).toEqual([
         permission,
       ]);
+    });
+
+    it('answers the not-in-catalog list to purchasing and 403 to sales and engineers', async () => {
+      fixture.dataSource.query.mockResolvedValueOnce([
+        {
+          id: 5,
+          item_name: 'Cap cable',
+          item_brand: null,
+          item_unit: 'm',
+          quantity: '3.000',
+          estimate_id: 9,
+          estimate_code: 'DT_2027_0001',
+          request_code: 'YC_2027_0001',
+        },
+      ]);
+
+      const listed = await get('/not-in-catalog', PURCHASING).expect(200);
+      expect(listed.body).toEqual([
+        {
+          id: 5,
+          itemName: 'Cap cable',
+          itemBrand: null,
+          itemUnit: 'm',
+          quantity: 3,
+          estimateId: 9,
+          estimateCode: 'DT_2027_0001',
+          requestCode: 'YC_2027_0001',
+        },
+      ]);
+      for (const token of [SALES_A, ENGINEER_A]) {
+        await get('/not-in-catalog', token).expect(403);
+      }
     });
 
     it('answers 403 to an actor lacking estimate:update, and changes nothing', async () => {

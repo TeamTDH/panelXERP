@@ -174,6 +174,26 @@ describeWithDatabase('EstimateVsActualService (real Postgres)', () => {
     });
   });
 
+  it('leaves a free-hand estimate line (no catalog item) out of the report instead of failing', async () => {
+    const director = await actor('director', 'director');
+    const before = await service.report(o1, director);
+
+    await h.db.dataSource.query(
+      `INSERT INTO sales_estimate_bom_lines
+         (panel_id, item_id, item_code, item_name, item_unit, quantity, unit_cost, amount)
+       SELECT p.id, NULL, '', 'Free-hand cable', 'm', 2, 40000, 80000
+         FROM sales_orders o JOIN sales_estimate_panels p ON p.revision_id = o.estimate_revision_id
+        WHERE o.id = $1`,
+      [o1],
+    );
+    const after = await service.report(o1, director);
+
+    expect(after.items.map((item) => item.itemId)).toEqual(
+      before.items.map((item) => item.itemId),
+    );
+    expect(after.totals?.estimatedCost).toBe(before.totals?.estimatedCost);
+  });
+
   it('answers 404 for another salesperson’s order', async () => {
     await expect(
       service.report(o1, await actor('sales_b', 'sales')),

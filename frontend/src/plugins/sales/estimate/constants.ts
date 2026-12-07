@@ -33,13 +33,18 @@ export const MONEY_DECIMALS = 2;
 
 export const estimatePageRoutes = {
   list: "/sales/estimates",
+  notInCatalog: "/sales/estimates/not-in-catalog",
   detail: (id: number | string) => `/sales/estimates/${id}`,
 } as const;
 
 export const estimateApiRoutes = {
   list: "/sales/estimates",
+  notInCatalog: "/sales/estimates/not-in-catalog",
   detail: (id: number | string) => `/sales/estimates/${id}`,
   submit: (id: number | string) => `/sales/estimates/${id}/submit`,
+  /** The price-free layout PDF is served by the quotation plugin, which owns the layout. */
+  layoutPreview: (id: number | string) =>
+    `/sales/quotations/from-estimate/${id}/preview.pdf`,
   revise: (id: number | string) => `/sales/estimates/${id}/revise`,
   panels: (id: number | string) => `/sales/estimates/${id}/panels`,
   panel: (id: number | string, panelId: number | string) =>
@@ -67,6 +72,9 @@ export const estimateQueryKeys = {
   detail: (id: number | string, revision?: number) =>
     [...estimateQueryKeys.all, id, revision ?? "latest"] as const,
   detailAll: (id: number | string) => [...estimateQueryKeys.all, id] as const,
+  notInCatalog: ["sales-estimates", "not-in-catalog"] as const,
+  layoutPreview: (id: number | string, signature: string) =>
+    [...estimateQueryKeys.all, "layout-preview", id, signature] as const,
   ofRequest: (requestId: number | string) =>
     [...estimateQueryKeys.all, "request", requestId] as const,
 };

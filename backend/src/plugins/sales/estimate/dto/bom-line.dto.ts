@@ -7,12 +7,14 @@ import {
 import { Type } from 'class-transformer';
 import {
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 import {
@@ -20,12 +22,58 @@ import {
   MAX_NOTE_LENGTH,
 } from '@plugins/sales/estimate/constants/estimate.constant';
 
+/** The widths of the stored copy of the item (`EstimateBomLine`). */
+const MAX_ITEM_NAME_LENGTH = 255;
+const MAX_ITEM_UNIT_LENGTH = 20;
+const MAX_ITEM_BRAND_LENGTH = 255;
+
+/**
+ * A line is either a catalog line (`itemId`) or a free-hand one, a material the engineer types
+ * in that is not in the catalog (`itemName` + `itemUnit`, brand optional). A free-hand line
+ * starts at cost 0 and sales prices it like any other.
+ */
 export class CreateBomLineDto {
-  @ApiProperty({ description: 'Catalog item' })
+  @ApiPropertyOptional({
+    description: 'Catalog item; leave out for a free-hand line',
+  })
+  @ValidateIf((line: CreateBomLineDto) => line.itemId !== undefined)
   @Type(() => Number)
-  @IsInt({ message: 'Item is required.' })
-  @Min(1, { message: 'Item is required.' })
-  itemId: number;
+  @IsInt({ message: 'Item must be a catalog item id.' })
+  @Min(1, { message: 'Item must be a catalog item id.' })
+  itemId?: number;
+
+  @ApiPropertyOptional({
+    maxLength: MAX_ITEM_NAME_LENGTH,
+    description: 'Required when there is no itemId',
+  })
+  @ValidateIf((line: CreateBomLineDto) => line.itemId === undefined)
+  @IsString({ message: 'Item name is required without a catalog item.' })
+  @IsNotEmpty({ message: 'Item name is required without a catalog item.' })
+  @MaxLength(MAX_ITEM_NAME_LENGTH, {
+    message: `Item name must not exceed ${MAX_ITEM_NAME_LENGTH} characters.`,
+  })
+  itemName?: string;
+
+  @ApiPropertyOptional({
+    maxLength: MAX_ITEM_UNIT_LENGTH,
+    description: 'Required when there is no itemId',
+  })
+  @ValidateIf((line: CreateBomLineDto) => line.itemId === undefined)
+  @IsString({ message: 'Unit is required without a catalog item.' })
+  @IsNotEmpty({ message: 'Unit is required without a catalog item.' })
+  @MaxLength(MAX_ITEM_UNIT_LENGTH, {
+    message: `Unit must not exceed ${MAX_ITEM_UNIT_LENGTH} characters.`,
+  })
+  itemUnit?: string;
+
+  @ApiPropertyOptional({ maxLength: MAX_ITEM_BRAND_LENGTH, nullable: true })
+  @ValidateIf((line: CreateBomLineDto) => line.itemId === undefined)
+  @IsOptional()
+  @IsString({ message: 'Brand must be a string.' })
+  @MaxLength(MAX_ITEM_BRAND_LENGTH, {
+    message: `Brand must not exceed ${MAX_ITEM_BRAND_LENGTH} characters.`,
+  })
+  itemBrand?: string | null;
 
   @ApiProperty({ description: 'Quantity, up to 3 decimals', minimum: 0.001 })
   @Type(() => Number)
@@ -48,5 +96,10 @@ export class CreateBomLineDto {
 
 /** The item of a line is fixed: to use another one, delete the line and add a new one. */
 export class UpdateBomLineDto extends PartialType(
-  OmitType(CreateBomLineDto, ['itemId'] as const),
+  OmitType(CreateBomLineDto, [
+    'itemId',
+    'itemName',
+    'itemUnit',
+    'itemBrand',
+  ] as const),
 ) {}

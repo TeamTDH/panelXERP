@@ -3,6 +3,7 @@ import { existsSync } from 'fs';
 import PDFDocument from 'pdfkit';
 
 import {
+  DRAFT_MARK,
   formatVnd,
   greetingLines,
   QUOTATION_FONT_BOLD,
@@ -59,12 +60,32 @@ export function renderQuotationPdf(
     pdf.on('error', reject);
   });
 
+  if (doc.draft) {
+    // The first page exists already; each later one is marked as it is added.
+    drawDraftMark(pdf);
+    pdf.on('pageAdded', () => drawDraftMark(pdf));
+  }
+
   let y = writeLetterhead(pdf, doc);
   y = writeParties(pdf, doc, y);
   y = writeTable(pdf, doc, y);
   writeFooter(pdf, doc, y);
   pdf.end();
   return done;
+}
+
+/** A faint diagonal mark across the page, drawn under the content and clear of the text flow. */
+function drawDraftMark(pdf: PDFKit.PDFDocument): void {
+  const cx = PAGE_WIDTH / 2;
+  const cy = PAGE_HEIGHT / 2;
+  pdf.save();
+  pdf.fillColor('#000000').fillOpacity(0.12);
+  pdf.font(BOLD).fontSize(90);
+  pdf.rotate(-45, { origin: [cx, cy] });
+  const width = pdf.widthOfString(DRAFT_MARK);
+  // lineBreak off: the mark must never push the cursor onto a new page.
+  pdf.text(DRAFT_MARK, cx - width / 2, cy - 45, { lineBreak: false });
+  pdf.restore();
 }
 
 function centered(
@@ -234,19 +255,10 @@ function writeTable(
   };
 
   for (const panel of doc.panels) {
-    place(
-      singleCells([
-        panel.numeral,
-        panel.title,
-        '',
-        '',
-        '',
-        String(panel.quantity),
-        formatVnd(panel.unitPrice),
-        formatVnd(panel.amount),
-      ]),
-      { bold: true, fill: PANEL_FILL },
-    );
+    place(singleCells(panelRowTexts(panel, doc.hidePrices)), {
+      bold: true,
+      fill: PANEL_FILL,
+    });
     for (const bom of panel.bomLines) {
       place(
         singleCells([
@@ -264,15 +276,7 @@ function writeTable(
     }
   }
 
-  const totals: Array<[string, number]> = [['Tổng', doc.subtotal]];
-  if (doc.discountAmount > 0) {
-    totals.push([doc.discountLabel, doc.discountAmount]);
-  }
-  totals.push(
-    [`Thuế VAT ${doc.vatRate}%`, doc.vatAmount],
-    ['Tổng sau thuế', doc.total],
-  );
-  for (const [label, amount] of totals) {
+  for (const [label, amount] of totalRows(doc, doc.hidePrices)) {
     place(
       [
         { text: label, from: 4, to: 5, align: 'center' },
@@ -282,6 +286,40 @@ function writeTable(
     );
   }
   return y;
+}
+
+/** The cells of a panel's heading row; the two price cells stay blank in a price-free layout. */
+export function panelRowTexts(
+  panel: QuotationDocument['panels'][number],
+  hidePrices = false,
+): string[] {
+  return [
+    panel.numeral,
+    panel.title,
+    '',
+    '',
+    '',
+    String(panel.quantity),
+    hidePrices ? '' : formatVnd(panel.unitPrice),
+    hidePrices ? '' : formatVnd(panel.amount),
+  ];
+}
+
+/** Label and amount of each closing row; a price-free layout has none. */
+export function totalRows(
+  doc: QuotationDocument,
+  hidePrices = false,
+): Array<[string, number]> {
+  if (hidePrices) return [];
+  const totals: Array<[string, number]> = [['Tổng', doc.subtotal]];
+  if (doc.discountAmount > 0) {
+    totals.push([doc.discountLabel, doc.discountAmount]);
+  }
+  totals.push(
+    [`Thuế VAT ${doc.vatRate}%`, doc.vatAmount],
+    ['Tổng sau thuế', doc.total],
+  );
+  return totals;
 }
 
 function writeFooter(

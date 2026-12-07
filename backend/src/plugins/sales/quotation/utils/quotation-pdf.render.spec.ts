@@ -1,5 +1,16 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import JSZip from 'jszip';
+
 import { DEFAULT_LETTERHEAD } from '@plugins/sales/quotation/config/quotation-letterhead.config';
-import { renderQuotationPdf } from '@plugins/sales/quotation/utils/quotation-pdf.render';
+import { formatVnd } from '@plugins/sales/quotation/utils/quotation-document.util';
+import {
+  panelRowTexts,
+  renderQuotationPdf,
+  totalRows,
+} from '@plugins/sales/quotation/utils/quotation-pdf.render';
+import { renderQuotationXlsx } from '@plugins/sales/quotation/utils/quotation-xlsx.render';
 
 import type { QuotationDocument } from '@plugins/sales/quotation/utils/quotation-document.util';
 
@@ -46,6 +57,118 @@ function longDocument(): QuotationDocument {
     terms: ['Term'],
   };
 }
+
+/** The date and file id differ per render; everything else in the uncompressed PDF is fixed. */
+const normalizePdf = (body: Buffer) =>
+  body
+    .toString('latin1')
+    .replace(/\(D:[^)]*\)/g, '(D:)')
+    .replace(/\/ID \[[^\]]*\]/g, '/ID []');
+const golden = (name: string, encoding: BufferEncoding) =>
+  readFileSync(join(__dirname, 'fixtures', name), encoding);
+const sheetXml = async (body: Buffer, path: string) => {
+  const file = (await JSZip.loadAsync(body)).file(path);
+  if (!file) throw new Error(`${path} is missing from the workbook`);
+  return file.async('string');
+};
+const pageCount = (body: string) => body.match(/\/Type \/Page\b/g)?.length ?? 0;
+/** One `gs` operator per page: the mark is painted, not just declared. */
+const opacityStates = (body: string) =>
+  body.match(/\/Gs\d+ gs\b/g)?.length ?? 0;
+
+describe('approved output is unchanged', () => {
+  it('prints the PDF exactly as before the draft mark existed (normalised)', async () => {
+    const body = await renderQuotationPdf(longDocument(), { compress: false });
+
+    expect(normalizePdf(body)).toBe(
+      golden('quotation-approved.golden.pdf.txt', 'latin1'),
+    );
+  });
+
+  it('writes the sheet exactly as before the draft mark existed', async () => {
+    const body = await renderQuotationXlsx(longDocument());
+
+    expect(await sheetXml(body, 'xl/worksheets/sheet1.xml')).toBe(
+      golden('quotation-approved.golden.sheet1.xml', 'utf8'),
+    );
+    // The cells hold shared-string indices, so the words themselves are pinned here.
+    expect(await sheetXml(body, 'xl/sharedStrings.xml')).toBe(
+      golden('quotation-approved.golden.sharedStrings.xml', 'utf8'),
+    );
+  });
+});
+
+describe('price-free layout', () => {
+  it('leaves the price cells of a panel row blank and prints no totals', () => {
+    const doc = longDocument();
+    const [panel] = doc.panels;
+
+    expect(panelRowTexts(panel, false).slice(-2)).toEqual([
+      formatVnd(panel.unitPrice),
+      formatVnd(panel.amount),
+    ]);
+    expect(panelRowTexts(panel, true)).toEqual([
+      'I',
+      'MSB-01',
+      '',
+      '',
+      '',
+      '1',
+      '',
+      '',
+    ]);
+    expect(totalRows(doc, false).map(([label]) => label)).toEqual([
+      'Tổng',
+      'Thuế VAT 8%',
+      'Tổng sau thuế',
+    ]);
+    expect(totalRows(doc, true)).toEqual([]);
+  });
+
+  it('draws the three total rows only when prices are shown', async () => {
+    const rects = async (hidePrices: boolean) =>
+      (
+        await renderQuotationPdf(
+          { ...longDocument(), hidePrices },
+          { compress: false },
+        )
+      )
+        .toString('latin1')
+        .match(/[\d.]+ [\d.]+ [\d.]+ [\d.]+ re\b/g)?.length ?? 0;
+
+    // Each total row is two bordered cells.
+    expect((await rects(false)) - (await rects(true))).toBe(6);
+  });
+});
+
+describe('draft mark', () => {
+  it('stamps an opacity state on every PDF page of a draft, and none on an approved one', async () => {
+    const draft = (
+      await renderQuotationPdf(
+        { ...longDocument(), draft: true },
+        { compress: false },
+      )
+    ).toString('latin1');
+    const approved = (
+      await renderQuotationPdf(longDocument(), { compress: false })
+    ).toString('latin1');
+
+    expect(pageCount(draft)).toBeGreaterThan(1);
+    expect(opacityStates(draft)).toBe(pageCount(draft));
+    expect(opacityStates(approved)).toBe(0);
+  });
+
+  it('puts the mark in the sheet of a draft only', async () => {
+    const strings = async (draft: boolean) =>
+      sheetXml(
+        await renderQuotationXlsx({ ...longDocument(), draft }),
+        'xl/sharedStrings.xml',
+      );
+
+    expect(await strings(true)).toContain('BẢN NHÁP');
+    expect(await strings(false)).not.toContain('BẢN NHÁP');
+  });
+});
 
 describe('renderQuotationPdf', () => {
   it('measures every row from its text, so no border runs past the page bottom', async () => {

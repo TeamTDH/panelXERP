@@ -33,7 +33,9 @@ export interface EstimateListItem {
 
 export interface EstimateBomLine {
   id: number;
-  itemId: number;
+  /** Null for a free-hand line: a material typed in that is not in the catalog. */
+  itemId: number | null;
+  /** Empty for a free-hand line. */
   itemCode: string;
   itemName: string;
   itemBrand?: string | null;
@@ -121,13 +123,19 @@ export interface CreatePanelDto {
 }
 export type UpdatePanelDto = Partial<CreatePanelDto>;
 
+/** A catalog line sends `itemId`; a free-hand line sends `itemName` and `itemUnit` instead. */
 export interface CreateBomLineDto {
-  itemId: number;
+  itemId?: number;
+  itemName?: string;
+  itemUnit?: string;
+  itemBrand?: string | null;
   quantity: number;
   note?: string | null;
 }
 /** The item of a line is fixed. */
-export type UpdateBomLineDto = Partial<Omit<CreateBomLineDto, "itemId">>;
+export type UpdateBomLineDto = Partial<
+  Pick<CreateBomLineDto, "quantity" | "note">
+>;
 
 /** The unit cost sales sets on a BOM line while the submitted revision awaits pricing. */
 export interface PriceBomLineDto {
@@ -140,3 +148,15 @@ export interface CreateCostLineDto {
   amount: number;
 }
 export type UpdateCostLineDto = Partial<CreateCostLineDto>;
+
+/** A free-hand material waiting for purchasing to create it in the catalog. Carries no money. */
+export interface NotInCatalogLine {
+  id: number;
+  itemName: string;
+  itemBrand: string | null;
+  itemUnit: string;
+  quantity: number;
+  estimateId: number;
+  estimateCode: string;
+  requestCode: string;
+}

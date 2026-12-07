@@ -424,3 +424,99 @@ describe("quotation read-only view", () => {
     expect(screen.getByText(/v2 · Nháp/)).toBeInTheDocument();
   });
 });
+
+describe("quotation draft preview", () => {
+  const previewCalls = () =>
+    apiGet.mock.calls.filter(
+      ([url]) => url === "/sales/quotations/9/preview.pdf",
+    );
+  const terms = viQuotation.terms;
+
+  beforeEach(() => {
+    grant(
+      QuotationPermission.read,
+      QuotationPermission.update,
+      QuotationPermission.export,
+    );
+    let blobs = 0;
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => `blob:draft-${++blobs}`),
+      revokeObjectURL: vi.fn(),
+    });
+    apiGet.mockImplementation((url: string) => {
+      if (url === "/sales/quotations/9") {
+        return Promise.resolve({ data: detail() });
+      }
+      return Promise.resolve({ data: new Blob([url]) });
+    });
+  });
+
+  it("shows the saved draft once when the page opens", async () => {
+    renderPage();
+
+    expect(
+      await screen.findByTitle(viQuotation.preview.frameTitle),
+    ).toBeInTheDocument();
+    expect(previewCalls()).toHaveLength(1);
+  });
+
+  it("fetches the draft again, once, after a successful pricing save", async () => {
+    apiPatch.mockResolvedValue({ data: detail() });
+    renderPage();
+    await screen.findByTitle(viQuotation.preview.frameTitle);
+
+    type("Biên lợi nhuận của tủ MSB-01", "12.5");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu giá" }));
+
+    await waitFor(() => expect(previewCalls()).toHaveLength(2));
+    expect(apiPatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches the draft again after a successful terms save", async () => {
+    apiPatch.mockResolvedValue({ data: detail() });
+    renderPage();
+    await screen.findByTitle(viQuotation.preview.frameTitle);
+
+    fireEvent.change(screen.getByLabelText(terms.termN.replace("{n}", "1")), {
+      target: { value: "Warranty 24 months" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: terms.save }));
+
+    await waitFor(() => expect(previewCalls()).toHaveLength(2));
+  });
+
+  it("does not fetch again when the save fails", async () => {
+    apiPatch.mockRejectedValue(new Error("boom"));
+    renderPage();
+    await screen.findByTitle(viQuotation.preview.frameTitle);
+
+    type("Biên lợi nhuận của tủ MSB-01", "12.5");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu giá" }));
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(previewCalls()).toHaveLength(1);
+  });
+
+  it("offers no preview without quotation:export, nor on a version that is not a draft", async () => {
+    grant(QuotationPermission.read, QuotationPermission.update);
+    const { unmount } = renderPage();
+    await screen.findByTestId("quotation-total");
+    expect(screen.queryByTitle(viQuotation.preview.frameTitle)).toBeNull();
+    expect(previewCalls()).toHaveLength(0);
+    unmount();
+
+    grant(QuotationPermission.read, QuotationPermission.export);
+    apiGet.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === "/sales/quotations/9"
+            ? detail({ status: "approved" })
+            : new Blob([url]),
+      }),
+    );
+    renderPage();
+    await screen.findByTestId("quotation-total");
+    expect(screen.queryByTitle(viQuotation.preview.frameTitle)).toBeNull();
+    expect(previewCalls()).toHaveLength(0);
+  });
+});

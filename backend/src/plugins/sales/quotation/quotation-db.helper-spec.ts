@@ -52,6 +52,8 @@ export interface PanelSpec {
   quantity: number;
   /** Cost of the panel's single BOM line, VND. */
   unitCost: number;
+  /** The single BOM line is a free-hand material (no catalog item) instead of the catalog item. */
+  freeLine?: boolean;
 }
 
 export interface QuotationDb {
@@ -244,6 +246,7 @@ export async function openQuotationDb(
     dataScope,
     crm as never,
     users as never,
+    estimateRead,
   );
   const requests = new RequestService(
     dataSource.getRepository(SalesRequest),
@@ -339,7 +342,9 @@ export async function openQuotationDb(
         await editor.addBomLine(
           estimate.id,
           view.panels[view.panels.length - 1].id,
-          { itemId: item.id, quantity: 1 },
+          panel.freeLine
+            ? { itemName: 'Cap cable', itemUnit: 'm', quantity: 1 }
+            : { itemId: item.id, quantity: 1 },
           engineer,
         );
       }

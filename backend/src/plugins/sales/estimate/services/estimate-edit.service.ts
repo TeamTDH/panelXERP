@@ -130,6 +130,7 @@ export class EstimateEditService {
   /**
    * Adds a material to a panel. The item's code, name, brand and unit are copied onto the line
    * now; the unit cost is the item's reference price (0 when it has none) until sales prices it.
+   * A free-hand line (no `itemId`) keeps what the engineer typed, with no code, and costs 0.
    */
   addBomLine(
     id: number,
@@ -139,18 +140,23 @@ export class EstimateEditService {
   ): Promise<EstimateRevisionView> {
     return this.edit(id, actor, async ({ manager, revision }) => {
       const panel = await panelOfRevision(manager, revision.id, panelId);
-      const item = await this.lockLiveItem(manager, dto.itemId);
+      const copy =
+        dto.itemId === undefined
+          ? {
+              itemId: null,
+              itemCode: '',
+              itemName: requireText(dto.itemName, 'Item name is required.'),
+              itemBrand: trimToNull(dto.itemBrand),
+              itemUnit: requireText(dto.itemUnit, 'Unit is required.'),
+              unitCost: 0,
+            }
+          : await this.catalogCopy(manager, dto.itemId);
       const repo = manager.getRepository(EstimateBomLine);
       await repo.save(
         repo.create({
           panelId: panel.id,
-          itemId: item.id,
-          itemCode: item.code,
-          itemName: item.name,
-          itemBrand: item.brand,
-          itemUnit: item.unit,
+          ...copy,
           quantity: dto.quantity,
-          unitCost: item.referencePrice,
           amount: 0,
           note: trimToNull(dto.note),
         }),
@@ -209,6 +215,19 @@ export class EstimateEditService {
         actor,
       );
     });
+  }
+
+  /** The columns a catalog line copies from its item, with the reference price as the cost. */
+  private async catalogCopy(manager: EntityManager, itemId: number) {
+    const item = await this.lockLiveItem(manager, itemId);
+    return {
+      itemId: item.id,
+      itemCode: item.code,
+      itemName: item.name,
+      itemBrand: item.brand,
+      itemUnit: item.unit,
+      unitCost: item.referencePrice,
+    };
   }
 
   /**

@@ -14,6 +14,7 @@ import { formatNumber } from "@/kernel/core/lib/formatters";
 import { ItemPermission } from "@plugins/catalog/item/permissions/item-permission.keys";
 import { useStockAvailability } from "@plugins/inventory/stock/hooks/useStockAvailability";
 import { StockPermission } from "@plugins/inventory/stock/permissions/stock-permission.keys";
+import { EstimateFreeLineForm } from "@plugins/sales/estimate/components/EstimateFreeLineForm";
 import { EstimateItemPicker } from "@plugins/sales/estimate/components/EstimateItemPicker";
 import {
   BOM_QUANTITY_DECIMALS,
@@ -41,6 +42,8 @@ const HEAD =
   "border-b border-border-secondary bg-surface-secondary px-2 py-2 text-left text-xs font-semibold uppercase text-text-tertiary";
 const AI_BADGE =
   "rounded bg-info-bg px-1.5 py-0.5 text-[10px] font-bold uppercase text-info-text";
+const NOT_IN_CATALOG_BADGE =
+  "rounded bg-warning-bg px-1.5 py-0.5 text-[10px] font-bold uppercase text-warning-text";
 const NUMBER_CELL = `${CELL} text-right tabular-nums`;
 /** Read-only stock columns, in the order `stockCells` fills them. */
 const STOCK_COLUMNS = ["onHand", "available", "short"] as const;
@@ -70,6 +73,8 @@ export function requiredByItem(
       drafts[`panel:${panel.id}:quantity`] ?? panel.quantity,
     );
     for (const line of panel.bomLines) {
+      // A free-hand line has no catalog item, so there is no stock to compare it with.
+      if (line.itemId === null) continue;
       const need = toDecimal(
         drafts[`bom:${line.id}:quantity`] ?? line.quantity,
       ).mul(panelQuantity);
@@ -106,7 +111,9 @@ export function EstimateBomGrid({
   const revisionItemIds = useMemo(
     () =>
       revisionPanels.flatMap((entry) =>
-        entry.bomLines.map((line) => line.itemId),
+        entry.bomLines.flatMap((line) =>
+          line.itemId === null ? [] : [line.itemId],
+        ),
       ),
     [revisionPanels],
   );
@@ -117,6 +124,9 @@ export function EstimateBomGrid({
 
   /** On hand, available and short of one item; a failed read shows a dash and blocks nothing. */
   const stockCells = (line: EstimateBomLine) => {
+    if (line.itemId === null) {
+      return [t("emptyValue"), t("emptyValue"), t("emptyValue")];
+    }
     if (stock.isLoading) {
       const placeholder = (
         <span
@@ -209,6 +219,8 @@ export function EstimateBomGrid({
                   drafts[draftKey(unitCostField)] ?? line.unitCost ?? 0;
 
                 const aiPending = line.isAiGenerated && !line.isVerified;
+                // A free-hand line has no code, so its name stands in where the code names it.
+                const lineName = line.itemCode || line.itemName;
 
                 return (
                   <tr
@@ -216,9 +228,22 @@ export function EstimateBomGrid({
                     className={aiPending ? "bg-warning-bg" : undefined}
                     data-ai-unverified={aiPending ? "true" : undefined}
                   >
-                    <td className={`${CELL} font-mono`}>{line.itemCode}</td>
+                    <td
+                      className={`${CELL} font-mono`}
+                      data-testid={`bom-code-${line.id}`}
+                    >
+                      {line.itemCode || t("emptyValue")}
+                    </td>
                     <td className={CELL}>
                       {line.itemName}
+                      {line.itemId === null ? (
+                        <span
+                          className={`${NOT_IN_CATALOG_BADGE} ml-2`}
+                          data-testid={`bom-not-in-catalog-${line.id}`}
+                        >
+                          {t("bom.notInCatalog")}
+                        </span>
+                      ) : null}
                       {line.isAiGenerated ? (
                         <div className="mt-1 flex flex-col gap-0.5">
                           <span className="flex items-center gap-1.5">
@@ -258,7 +283,7 @@ export function EstimateBomGrid({
                       {editable ? (
                         <NumberInput
                           aria-label={t("bom.quantityOf", {
-                            code: line.itemCode,
+                            code: lineName,
                           })}
                           className="w-28 text-right"
                           value={quantity}
@@ -290,7 +315,7 @@ export function EstimateBomGrid({
                           {pricing ? (
                             <NumberInput
                               aria-label={t("bom.unitCostOf", {
-                                code: line.itemCode,
+                                code: lineName,
                               })}
                               className="w-32 text-right"
                               value={unitCost}
@@ -319,7 +344,7 @@ export function EstimateBomGrid({
                     <td className={CELL}>
                       {editable ? (
                         <input
-                          aria-label={t("bom.noteOf", { code: line.itemCode })}
+                          aria-label={t("bom.noteOf", { code: lineName })}
                           className="w-44 rounded-md border border-border-secondary bg-surface-primary px-2 py-1.5 text-sm"
                           defaultValue={line.note ?? ""}
                           maxLength={ESTIMATE_NOTE_MAX}
@@ -345,7 +370,7 @@ export function EstimateBomGrid({
                               type="button"
                               className="cursor-pointer text-success-text"
                               aria-label={t("review.verifyLine", {
-                                code: line.itemCode,
+                                code: lineName,
                               })}
                               title={t("review.verify")}
                               disabled={
@@ -363,7 +388,7 @@ export function EstimateBomGrid({
                             type="button"
                             className="cursor-pointer text-danger-text"
                             aria-label={t("bom.removeLine", {
-                              code: line.itemCode,
+                              code: lineName,
                             })}
                             onClick={() => setLineToRemove(line)}
                           >
@@ -379,14 +404,25 @@ export function EstimateBomGrid({
           </table>
         </div>
         {editable ? (
-          <div className="max-w-md">
-            <EstimateItemPicker
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="max-w-md flex-1">
+              <EstimateItemPicker
+                disabled={edits.addBomLine.isPending}
+                onPick={(item) =>
+                  edits.addBomLine.mutate({
+                    panelId: panel.id,
+                    data: { itemId: item.id, quantity: 1 },
+                  })
+                }
+              />
+            </div>
+            <EstimateFreeLineForm
               disabled={edits.addBomLine.isPending}
-              onPick={(item) =>
-                edits.addBomLine.mutate({
-                  panelId: panel.id,
-                  data: { itemId: item.id, quantity: 1 },
-                })
+              onAdd={(line, done) =>
+                edits.addBomLine.mutate(
+                  { panelId: panel.id, data: { ...line, quantity: 1 } },
+                  { onSuccess: done },
+                )
               }
             />
           </div>
@@ -396,7 +432,9 @@ export function EstimateBomGrid({
         open={lineToRemove !== null}
         title={t("bom.removeTitle")}
         description={t("bom.removeDescription", {
-          code: lineToRemove?.itemCode ?? "",
+          code: lineToRemove
+            ? lineToRemove.itemCode || lineToRemove.itemName
+            : "",
         })}
         confirmLabel={tCommon("delete")}
         cancelLabel={tCommon("cancel")}

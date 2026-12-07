@@ -39,6 +39,7 @@ import { isEstimateWriter } from "@plugins/sales/estimate/utils/estimate-writer"
 import { requestPageRoutes } from "@plugins/sales/request/constants";
 
 import { EstimateEditor } from "./EstimateEditor";
+import { EstimateLayoutPreview } from "./EstimateLayoutPreview";
 import { EstimateStatusBadge } from "./EstimateStatusBadge";
 
 /** Request states in which an estimate may still be edited, submitted or revised. */
@@ -285,6 +286,13 @@ export function EstimateDetailPage() {
           editable={editable}
           pricing={pricing}
         />
+
+        {isLatest ? (
+          <EstimateLayoutPreview
+            estimateId={estimate.id}
+            panels={revision.panels}
+          />
+        ) : null}
       </DetailPageLayout>
 
       <ConfirmDialog

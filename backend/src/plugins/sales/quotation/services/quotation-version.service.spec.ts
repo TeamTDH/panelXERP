@@ -174,6 +174,29 @@ describeWithDatabase('Quotation versions against Postgres', () => {
       ]);
     });
 
+    it('copies a free-hand estimate line with no catalog item and an empty code', async () => {
+      const { quotation } = await create([
+        { tag: 'MSB-01', quantity: 1, unitCost: 1000, freeLine: true },
+      ]);
+
+      expect(quotation.current.lines[0].bomLines).toEqual([
+        expect.objectContaining({
+          itemCode: '',
+          itemName: 'Cap cable',
+          itemUnit: 'm',
+          quantity: 1,
+        }),
+      ]);
+      const rows = await db.dataSource.query<Array<{ item_id: number | null }>>(
+        `SELECT b.item_id FROM sales_quotation_bom_lines b
+           JOIN sales_quotation_lines l ON l.id = b.line_id
+           JOIN sales_quotation_versions v ON v.id = l.version_id
+          WHERE v.quotation_id = $1`,
+        [quotation.id],
+      );
+      expect(rows).toEqual([{ item_id: null }]);
+    });
+
     it('answers 409 when the revision is not the latest submitted one', async () => {
       const { requestId, estimateId, revisionId } = await db.estimatedRequest();
       await db.estimateService.revise(estimateId, db.engineer);
