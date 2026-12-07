@@ -32,14 +32,20 @@ const pathAliases = {
 };
 
 const allowedDevOrigins = (() => {
+  // Extra hosts (e.g. LAN IP 192.168.1.11) allowed to load dev resources / HMR websocket
+  const extra = (process.env.ALLOWED_DEV_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   const apiUrl = publicEnv("NEXT_PUBLIC_API_URL");
-  if (!apiUrl) return [];
+  if (!apiUrl) return extra;
 
   try {
     const hostname = new URL(apiUrl).hostname;
-    return hostname === "localhost" ? [] : [hostname];
+    return hostname === "localhost" ? extra : [hostname, ...extra];
   } catch {
-    return [];
+    return extra;
   }
 })();
 
