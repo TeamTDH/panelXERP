@@ -11,7 +11,7 @@ import "./globals.css";
 const appSans = Inter({
   variable: "--font-app-sans",
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  // Inter is a variable font: no `weight` list means one file per subset covering 100–900.
 });
 
 const appName = process.env.NEXT_PUBLIC_APP_NAME || "ERP Platform";

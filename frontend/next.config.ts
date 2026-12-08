@@ -61,6 +61,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     ...allowedDevOrigins,
     "*.ngrok-free.app",
+    "*.ngrok-free.dev",
+    "*.ngrok.app",
+    "*.ngrok.dev",
     "*.trycloudflare.com",
   ],
   turbopack: {
