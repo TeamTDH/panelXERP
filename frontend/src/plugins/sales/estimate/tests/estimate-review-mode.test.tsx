@@ -281,6 +281,20 @@ describe("review mode", () => {
       ).not.toBeInTheDocument(),
     );
   });
+
+  it("locks verify all while a draft is unsaved", async () => {
+    renderPage();
+    const quantity = await screen.findByLabelText("Số lượng AI-A");
+    expect(
+      screen.getByRole("button", { name: viEstimate.review.verifyAll }),
+    ).toBeEnabled();
+
+    fireEvent.change(quantity, { target: { value: "9" } });
+
+    expect(
+      screen.getByRole("button", { name: viEstimate.review.verifyAll }),
+    ).toBeDisabled();
+  });
 });
 
 describe("submit with unverified AI lines", () => {

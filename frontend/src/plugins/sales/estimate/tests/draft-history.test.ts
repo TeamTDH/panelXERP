@@ -35,6 +35,25 @@ describe("useDraftHistory", () => {
     expect(result.current.canRedo).toBe(false);
   });
 
+  it("typing into one cell is one undo step", () => {
+    const { result } = renderHook(() => useDraftHistory());
+
+    act(() => result.current.set("bom:1:note", "k"));
+    act(() => result.current.set("bom:1:note", "ki"));
+    act(() => result.current.set("bom:1:note", "kie"));
+    act(() => result.current.set("bom:2:note", "x"));
+    act(() => result.current.set("bom:1:note", "kiem"));
+
+    // One step for the whole first word, one for the other cell, one for coming back.
+    act(() => result.current.undo());
+    expect(result.current.drafts["bom:1:note"]).toBe("kie");
+    act(() => result.current.undo());
+    expect(result.current.drafts["bom:2:note"]).toBeUndefined();
+    act(() => result.current.undo());
+    expect(result.current.drafts).toEqual({});
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("reset ignores entries the save did not carry", () => {
     const { result } = renderHook(() => useDraftHistory());
     act(() => result.current.set("bom:1:quantity", "2"));
@@ -94,13 +113,14 @@ describe("useDraftHistory edge cases", () => {
     act(() => result.current.undo());
     expect(result.current.canUndo).toBe(false);
 
+    // One cell per step: typing into the same cell would merge into one.
     for (let n = 0; n < 150; n += 1) {
-      act(() => result.current.set("a", String(n)));
+      act(() => result.current.set(`k${n}`, "1"));
     }
     for (let n = 0; n < 150; n += 1) act(() => result.current.undo());
     expect(result.current.canUndo).toBe(false);
-    // 100 steps back from "149" ends at "49": older ones were dropped.
-    expect(result.current.drafts).toEqual({ a: "49" });
+    // 100 steps back from 150 entries leaves the oldest 50 (k0..k49): older steps were dropped.
+    expect(Object.keys(result.current.drafts)).toHaveLength(50);
   });
 
   it("ignores undo and redo with nothing to step to", () => {

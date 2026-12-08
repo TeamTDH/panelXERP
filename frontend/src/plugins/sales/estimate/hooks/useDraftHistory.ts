@@ -11,6 +11,8 @@ interface History {
   past: Drafts[];
   present: Drafts;
   future: Drafts[];
+  /** The key the last `set` typed into: more typing into it is the same undo step. */
+  lastKey?: string;
 }
 
 const EMPTY: History = { past: [], present: {}, future: [] };
@@ -56,10 +58,16 @@ export function useDraftHistory() {
     [],
   );
 
-  const set = useCallback(
-    (key: string, value: string) => setMany({ [key]: value }),
-    [setMany],
-  );
+  // Typing into one cell is one undo step, not one per keystroke (as Excel undoes a cell edit).
+  const set = useCallback((key: string, value: string) => {
+    setHistory((current) => {
+      const next = { ...current.present, [key]: value };
+      if (current.lastKey === key && key in current.present) {
+        return { ...current, present: next, future: [] };
+      }
+      return { ...push(current, next), lastKey: key };
+    });
+  }, []);
 
   /**
    * Removes an entry from the present and from every undo/redo state, without a history step:

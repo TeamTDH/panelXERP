@@ -212,7 +212,9 @@ export function EstimateEditor({
                   <button
                     type="button"
                     className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-brand"
-                    disabled={edits.verifyAll.isPending}
+                    // Like the per-line verify: it refetches the revision under the drafts.
+                    disabled={edits.verifyAll.isPending || editor.dirty}
+                    title={editor.dirty ? t("bom.lockedByDraft") : undefined}
                     onClick={() => edits.verifyAll.mutate()}
                   >
                     <Icon name="check" size={14} />
