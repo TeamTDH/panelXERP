@@ -260,19 +260,7 @@ function writeTable(
       fill: PANEL_FILL,
     });
     for (const bom of panel.bomLines) {
-      place(
-        singleCells([
-          '',
-          bom.description,
-          bom.code,
-          bom.brand,
-          bom.unit,
-          String(bom.quantity),
-          '',
-          '',
-        ]),
-        {},
-      );
+      place(singleCells(bomRowTexts(bom, doc.showMaterialPrices)), {});
     }
   }
 
@@ -305,12 +293,31 @@ export function panelRowTexts(
   ];
 }
 
+/** The cells of a material row; its price cells stay blank unless the document shows them. */
+export function bomRowTexts(
+  bom: QuotationDocument['panels'][number]['bomLines'][number],
+  showPrices = false,
+): string[] {
+  const price = (value: number | undefined) =>
+    showPrices && value !== undefined ? formatVnd(value) : '';
+  return [
+    '',
+    bom.description,
+    bom.code,
+    bom.brand,
+    bom.unit,
+    String(bom.quantity),
+    price(bom.unitCost),
+    price(bom.amount),
+  ];
+}
+
 /** Label and amount of each closing row; a price-free layout has none. */
 export function totalRows(
   doc: QuotationDocument,
   hidePrices = false,
 ): Array<[string, number]> {
-  if (hidePrices) return [];
+  if (hidePrices || doc.hideTotals) return [];
   const totals: Array<[string, number]> = [['Tổng', doc.subtotal]];
   if (doc.discountAmount > 0) {
     totals.push([doc.discountLabel, doc.discountAmount]);

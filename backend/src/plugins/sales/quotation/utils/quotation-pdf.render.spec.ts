@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import { DEFAULT_LETTERHEAD } from '@plugins/sales/quotation/config/quotation-letterhead.config';
 import { formatVnd } from '@plugins/sales/quotation/utils/quotation-document.util';
 import {
+  bomRowTexts,
   panelRowTexts,
   renderQuotationPdf,
   totalRows,
@@ -123,6 +124,46 @@ describe('price-free layout', () => {
       'Tổng sau thuế',
     ]);
     expect(totalRows(doc, true)).toEqual([]);
+  });
+
+  it("prints a material's price cells only when the document asks for them", () => {
+    const bom = {
+      description: 'MCB',
+      code: 'C-1',
+      brand: 'FUJI',
+      unit: 'Cái',
+      quantity: 2,
+      unitCost: 1000,
+      amount: 2000,
+    };
+
+    expect(bomRowTexts(bom, false)).toEqual([
+      '',
+      'MCB',
+      'C-1',
+      'FUJI',
+      'Cái',
+      '2',
+      '',
+      '',
+    ]);
+    expect(bomRowTexts(bom, true).slice(-2)).toEqual([
+      formatVnd(1000),
+      formatVnd(2000),
+    ]);
+    // A line with no stored price stays blank rather than printing 0.
+    expect(
+      bomRowTexts(
+        { ...bom, unitCost: undefined, amount: undefined },
+        true,
+      ).slice(-2),
+    ).toEqual(['', '']);
+  });
+
+  it('leaves the totals out when the document hides them but keeps its prices', () => {
+    expect(totalRows({ ...longDocument(), hideTotals: true }, false)).toEqual(
+      [],
+    );
   });
 
   it('draws the three total rows only when prices are shown', async () => {

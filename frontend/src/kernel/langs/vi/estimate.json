@@ -180,7 +180,7 @@
   },
   "layoutPreview": {
     "title": "Xem trước báo giá",
-    "hint": "Bản nháp theo mẫu gửi khách, không hiện giá. Tự cập nhật khi bạn sửa tủ hoặc vật tư.",
+    "hint": "Bản nháp theo mẫu gửi khách. Giá vốn chỉ hiện với người được xem giá, kỹ thuật viên không thấy. Tự cập nhật khi bạn sửa tủ hoặc vật tư.",
     "frameTitle": "Bản xem trước báo giá của dự toán",
     "error": "Không tải được bản xem trước."
   }

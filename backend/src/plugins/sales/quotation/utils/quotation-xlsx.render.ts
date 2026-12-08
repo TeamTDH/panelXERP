@@ -211,6 +211,9 @@ function writeTable(
         bom.brand,
         bom.unit,
         bom.quantity,
+        ...(doc.showMaterialPrices
+          ? [bom.unitCost ?? '', bom.amount ?? '']
+          : []),
       ];
       styleRow(sheet, row, {});
       sheet.getCell(`B${row}`).alignment = { ...CENTER, horizontal: 'left' };

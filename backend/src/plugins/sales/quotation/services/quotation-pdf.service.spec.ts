@@ -339,6 +339,29 @@ describeWithDatabase('Quotation export against Postgres', () => {
       expect(file.body.toString('latin1')).toContain('BeVietnamPro');
     });
 
+    it('prints prices on the layout only for a reader who may see them, never the totals', async () => {
+      const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
+        priced: false,
+      });
+      const reader = { ...db.salesA, permissions: ['reference_price:read'] };
+      const render = jest.spyOn(pdfRender, 'renderQuotationPdf');
+
+      try {
+        await pdfOf(estimateId, reader);
+
+        const [doc] = render.mock.calls[0];
+        expect(doc).toMatchObject({
+          draft: true,
+          hidePrices: false,
+          hideTotals: true,
+          showMaterialPrices: true,
+        });
+        expect(doc.panels[0].amount).toBeGreaterThan(0);
+      } finally {
+        render.mockRestore();
+      }
+    });
+
     it('hands the renderer a draft document with no price in it', async () => {
       const { estimateId } = await db.estimatedRequest(WORKED_PANELS, {
         priced: false,
@@ -410,6 +433,44 @@ describeWithDatabase('Quotation export against Postgres', () => {
     };
     const countOf = (body: Buffer, pattern: RegExp) =>
       body.toString('latin1').match(pattern)?.length ?? 0;
+
+    it.each([
+      ['a reader of reference prices', ['reference_price:read'], true],
+      ['an actor without that permission', [], false],
+    ])(
+      'puts the price of each material on the preview for %s only',
+      async (_who, permissions, shown) => {
+        const id = await draftQuotation();
+        const render = jest.spyOn(pdfRender, 'renderQuotationPdf');
+
+        try {
+          await db.exports.previewPdf(id, { ...db.salesA, permissions });
+
+          const [doc] = render.mock.calls[0];
+          expect(Boolean(doc.showMaterialPrices)).toBe(shown);
+          const lines = doc.panels.flatMap((panel) => panel.bomLines);
+          expect(lines.some((bom) => bom.unitCost !== undefined)).toBe(shown);
+        } finally {
+          render.mockRestore();
+        }
+      },
+    );
+
+    it('never prints material prices on the export that goes to the customer', async () => {
+      const { id } = await approvedQuotation();
+      const render = jest.spyOn(pdfRender, 'renderQuotationPdf');
+
+      try {
+        await db.exports.exportPdf(id, {
+          ...db.manager,
+          permissions: ['reference_price:read'],
+        });
+
+        expect(render.mock.calls[0][0].showMaterialPrices).toBeFalsy();
+      } finally {
+        render.mockRestore();
+      }
+    });
 
     it('previews a draft as a PDF with the mark on every page, where the export still answers 409', async () => {
       const id = await draftQuotation(

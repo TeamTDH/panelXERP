@@ -26,6 +26,9 @@ export interface QuotationDocumentBom {
   brand: string;
   unit: string;
   quantity: number;
+  /** Stored cost of one unit; printed only when the document sets `showMaterialPrices`. */
+  unitCost?: number;
+  amount?: number;
 }
 
 export interface QuotationDocumentPanel {
@@ -69,6 +72,10 @@ export interface QuotationDocument {
   draft?: boolean;
   /** A layout-only preview: no price, amount or total is printed. */
   hidePrices?: boolean;
+  /** A preview for a reader of reference prices: each material row carries its price. */
+  showMaterialPrices?: boolean;
+  /** Leaves the total and VAT rows out, for a layout whose figures are costs, not a quoted price. */
+  hideTotals?: boolean;
 }
 
 /** The mark a preview carries, so it is never mistaken for the approved quotation. */

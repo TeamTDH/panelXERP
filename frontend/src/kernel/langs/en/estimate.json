@@ -180,7 +180,7 @@
   },
   "layoutPreview": {
     "title": "Quotation preview",
-    "hint": "A draft in the customer layout, with no prices. It refreshes when you change a panel or a material.",
+    "hint": "A draft in the customer layout. Costs show only to people allowed to see prices, never to engineers. It refreshes when you change a panel or a material.",
     "frameTitle": "Quotation preview of the estimate",
     "error": "The preview could not be loaded."
   }

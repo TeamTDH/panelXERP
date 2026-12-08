@@ -7,6 +7,7 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import { DataScopeService } from '@shared/services/data-scope.service';
 
+import { canReadReferencePrice } from '@plugins/catalog/item/utils/item-price-visibility.util';
 import { CrmGateway } from '@plugins/crm/_shared/gateways/crm-gateway';
 import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
@@ -142,6 +143,9 @@ export class QuotationPdfService {
       this.users.contactOf(request.salesOwnerId),
     ]);
     const { dd, mm, yyyy } = vietnamDateParts(new Date());
+    // The estimate carries costs, not a quoted price: a reader of reference prices sees the cost
+    // of each material and panel, an engineer sees none, and nobody sees totals or VAT.
+    const showPrices = canReadReferencePrice(actor);
     const doc: QuotationDocument = {
       letterhead: resolveLetterhead(),
       code: view.code,
@@ -162,14 +166,15 @@ export class QuotationPdfService {
         numeral: toRoman(index + 1),
         title: [panel.tag, panel.description].filter(Boolean).join(' - '),
         quantity: panel.quantity,
-        unitPrice: 0,
-        amount: 0,
+        unitPrice: showPrices ? panel.unitCost : 0,
+        amount: showPrices ? panel.total : 0,
         bomLines: panel.bomLines.map((bom) => ({
           description: bom.itemName,
           code: bom.itemCode || EMPTY_CODE,
           brand: bom.itemBrand ?? '',
           unit: bom.itemUnit,
           quantity: bom.quantity,
+          ...(showPrices ? { unitCost: bom.unitCost, amount: bom.amount } : {}),
         })),
       })),
       subtotal: 0,
@@ -180,7 +185,9 @@ export class QuotationPdfService {
       total: 0,
       terms: [],
       draft: true,
-      hidePrices: true,
+      hidePrices: !showPrices,
+      hideTotals: true,
+      showMaterialPrices: showPrices,
     };
     return {
       fileName: exportFileName(doc.code, 'pdf'),
@@ -211,10 +218,13 @@ export class QuotationPdfService {
       request.contactId ? this.crm.getContactSummary(request.contactId) : null,
       this.users.contactOf(request.salesOwnerId),
     ]);
+    // The customer export never carries a material's cost; the internal preview does, for
+    // whoever may read reference prices (sales and above, not the engineer).
     return this.toDocument(
       { quotation, request, version, tree },
       { customer, contact, sender },
       preview,
+      preview && canReadReferencePrice(actor),
     );
   }
 
@@ -257,6 +267,7 @@ export class QuotationPdfService {
       sender: Awaited<ReturnType<SalesUserLookup['contactOf']>>;
     },
     preview: boolean,
+    showPrices: boolean,
   ): QuotationDocument {
     const { quotation, version, tree } = rows;
     const { customer, contact, sender } = parties;
@@ -291,6 +302,9 @@ export class QuotationPdfService {
           brand: bom.itemBrand ?? '',
           unit: bom.itemUnit,
           quantity: bom.quantity,
+          ...(showPrices && bom.unitCost != null
+            ? { unitCost: bom.unitCost, amount: bom.amount ?? undefined }
+            : {}),
         })),
       })),
       subtotal: version.subtotal,
@@ -304,6 +318,7 @@ export class QuotationPdfService {
       total: version.total,
       terms: version.terms,
       draft: preview,
+      showMaterialPrices: showPrices,
     };
   }
 }
