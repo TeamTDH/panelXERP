@@ -28,6 +28,7 @@ import {
   getNotInCatalogLines,
   completeEstimatePricing,
   reviseEstimate,
+  saveBomLines,
   setBomLineUnitCost,
   submitEstimate,
   updateBomLine,
@@ -40,6 +41,7 @@ import { resolveEstimateToastKey } from "@plugins/sales/estimate/utils/map-estim
 import { requestQueryKeys } from "@plugins/sales/request/constants";
 
 import type {
+  BulkBomLinesDto,
   CreateBomLineDto,
   CreateCostLineDto,
   CreatePanelDto,
@@ -244,6 +246,10 @@ export function useEstimateEdits(estimateId: number, revisionKey?: number) {
     updateBomLine: useMutationFeedback({
       mutationFn: (input: { lineId: number; data: UpdateBomLineDto }) =>
         updateBomLine(estimateId, input.lineId, input.data),
+      ...options,
+    }),
+    saveBomLines: useMutationFeedback({
+      mutationFn: (data: BulkBomLinesDto) => saveBomLines(estimateId, data),
       ...options,
     }),
     setUnitCost: useMutationFeedback({

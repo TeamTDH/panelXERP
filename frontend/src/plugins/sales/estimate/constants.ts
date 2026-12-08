@@ -53,6 +53,9 @@ export const estimateApiRoutes = {
     `/sales/estimates/${id}/panels/${panelId}/bom-lines`,
   bomLine: (id: number | string, lineId: number | string) =>
     `/sales/estimates/${id}/bom-lines/${lineId}`,
+  /** Saves the BOM draft of every panel at once. */
+  bulkBomLines: (id: number | string) =>
+    `/sales/estimates/${id}/bom-lines/bulk`,
   unitCost: (id: number | string, lineId: number | string) =>
     `/sales/estimates/${id}/bom-lines/${lineId}/unit-cost`,
   verifyBomLine: (id: number | string, lineId: number | string) =>

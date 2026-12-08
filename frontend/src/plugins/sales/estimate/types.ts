@@ -90,6 +90,8 @@ export interface EstimateRevision {
   /** AI lines the engineer has not verified yet; submitting is allowed regardless. */
   unverifiedAiCount?: number;
   createdAt?: string;
+  /** Moves on every edit; sent back as `baseUpdatedAt` when the draft is saved in bulk. */
+  updatedAt?: string;
   panels: EstimatePanel[];
 }
 
@@ -159,4 +161,26 @@ export interface NotInCatalogLine {
   estimateId: number;
   estimateCode: string;
   requestCode: string;
+}
+
+/** One request of the grid's Save: the changes of every panel, from the revision as loaded. */
+export interface BulkBomLinesDto {
+  /** The revision's `updatedAt` the draft was made from; a newer one answers 409. */
+  baseUpdatedAt: string;
+  update: Array<{
+    id: number;
+    panelId: number;
+    quantity?: number;
+    note?: string | null;
+  }>;
+  create: Array<
+    {
+      panelId: number;
+      quantity: number;
+      note?: string | null;
+    } & (
+      | { itemId: number }
+      | { itemName: string; itemUnit: string; itemBrand?: string | null }
+    )
+  >;
 }

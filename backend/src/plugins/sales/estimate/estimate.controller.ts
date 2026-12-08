@@ -29,6 +29,7 @@ import {
   CreateBomLineDto,
   UpdateBomLineDto,
 } from '@plugins/sales/estimate/dto/bom-line.dto';
+import { BulkBomLinesDto } from '@plugins/sales/estimate/dto/bulk-bom-lines.dto';
 import {
   CreateCostLineDto,
   UpdateCostLineDto,
@@ -276,6 +277,31 @@ export class EstimateController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.editor.addBomLine(id, panelId, dto, user);
+  }
+
+  // Declared before `:id/bom-lines/:lineId`, or ParseIntPipe would try to read "bulk" as a line id.
+  @Patch(':id/bom-lines/bulk')
+  @RequirePermission(ESTIMATE_UPDATE)
+  @ApiOperation({
+    summary: 'Save the BOM draft of every panel in one transaction',
+    description:
+      'Changes saved lines (quantity, note) and adds new ones; all or nothing, at most 200 changes. `baseUpdatedAt` must be the revision `updatedAt` the client edited from.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: BulkBomLinesDto })
+  @ApiResponse({ status: 200, description: 'The revision as saved' })
+  @ApiResponse({ status: 400, description: 'A line is invalid; nothing saved' })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({
+    status: 409,
+    description: `${READ_ONLY}, or the revision changed since baseUpdatedAt`,
+  })
+  bulkSaveBomLines(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: BulkBomLinesDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.editor.bulkSaveBomLines(id, dto, user);
   }
 
   @Patch(':id/bom-lines/:lineId')

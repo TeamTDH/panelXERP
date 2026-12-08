@@ -24,6 +24,7 @@ Cập nhật: 2026-11-24
 | P5 | Kế toán: kế hoạch xuất HĐ, đợt thanh toán, thu tiền, công nợ KH/NCC, nhắc hạn | 7 | P1, P2, P4 | Chưa bắt đầu |
 | P6 | Báo cáo & KPI: lãi lỗ dự kiến/thực tế theo đơn, KPI Sale/Kỹ thuật/Sản xuất theo công thức + trọng số | 8, phần còn lại của 9 | P1–P5 | Chưa bắt đầu |
 | AI | Điền dự toán bằng AI + Mẫu dự toán: quản lý mẫu báo giá, chọn mẫu trên dự án, nút AI trên yêu cầu, Review Mode cho kỹ sư | 3 (mở rộng dự toán) | P1 | Hoàn thành (GATE-DONE 2026-11-26). Hạn chế còn lại: AI đọc bản quét nhiều tủ (như LSX-115) có thể lệch/thiếu dòng ở một tủ và thỉnh thoảng báo `AI_OUTPUT_INVALID` chưa rõ nguyên nhân; nút AI hiện dù chưa cấu hình; mất tiến trình khi rời trang giữa lúc chạy; lỗi tiếng Anh; độ tin cậy AI đều cao; cần kỹ sư kiểm tra; chưa kiểm live tải lại giữa lúc chạy; LocalStack dev mất file khi tạo lại container — [specs](../specs/ai-estimate-prefill/plan.md) |
+| Lưới Excel | Lưới BOM màn Dự toán kiểu Excel: chọn nhiều ô, copy/paste TSV, điền loạt, undo/redo, nút Lưu một lần cho cả bản (xung đột 409), gõ mã có gợi ý và dán cột mã | 3 (mở rộng dự toán) | P1 | Hoàn thành (GATE-DONE 2026-12-08). Hạn chế còn lại: tra mã chính xác chỉ đọc 50 kết quả đầu; lỗi 400 chỉ đánh dấu ô số lượng/ghi chú; dòng nháp mới chưa có đơn giá — [specs](../specs/estimate-excel-grid/plan.md) |
 
 Nhóm 9 (liên kết tự động, phân quyền, audit) được thực hiện dần trong từng packet:
 mỗi bước chuyển giao phát notification và ghi activity log ngay trong packet sở hữu bước đó.

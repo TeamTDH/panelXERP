@@ -38,6 +38,7 @@ import { EstimatePermission } from "@plugins/sales/estimate/permissions/estimate
 import { isEstimateWriter } from "@plugins/sales/estimate/utils/estimate-writer";
 import { requestPageRoutes } from "@plugins/sales/request/constants";
 
+import { BomSaveBar } from "./BomSaveBar";
 import { EstimateEditor } from "./EstimateEditor";
 import { EstimateLayoutPreview } from "./EstimateLayoutPreview";
 import { EstimateStatusBadge } from "./EstimateStatusBadge";
@@ -278,6 +279,14 @@ export function EstimateDetailPage() {
             <p className="mt-2 text-sm text-warning-text">{submitBlocker}</p>
           ) : null}
         </DetailSection>
+
+        {editable ? (
+          <BomSaveBar
+            editor={editor}
+            revision={revision}
+            estimateId={estimate.id}
+          />
+        ) : null}
 
         <EstimateEditor
           key={`${estimate.id}-${revision.revision}`}

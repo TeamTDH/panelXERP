@@ -315,6 +315,86 @@ describeWithDatabase('Estimate against Postgres', () => {
     expect(results[0].status).toBe('fulfilled');
   });
 
+  it('never lets a bulk save change a revision a racing submit froze', async () => {
+    const { estimate } = await readyEstimate();
+    const { current } = await service.findOne(estimate.id, engineer);
+    const panel = current.panels[0];
+
+    const [submit, bulk] = await Promise.allSettled([
+      service.submit(estimate.id, engineer),
+      editor.bulkSaveBomLines(
+        estimate.id,
+        {
+          baseUpdatedAt: current.updatedAt,
+          update: [
+            { id: panel.bomLines[0].id, panelId: panel.id, quantity: 9 },
+          ],
+          create: [],
+        },
+        engineer,
+      ),
+    ]);
+
+    // The submit always lands; the bulk save either went first or is refused on the frozen draft.
+    expect(submit.status).toBe('fulfilled');
+    if (bulk.status === 'rejected') {
+      expect(bulk.reason).toBeInstanceOf(ConflictException);
+    }
+    const frozen = await service.findOne(estimate.id, salesActor);
+    const line = frozen.current.panels[0].bomLines[0];
+    // Bulk first: its quantity stands; refused: the line is untouched. Total agrees either way.
+    expect(line.quantity).toBe(bulk.status === 'fulfilled' ? 9 : 2.5);
+    expect(frozen.current.total).toBe(line.quantity * 1000 * 2);
+    expect(await revisionsOf(estimate.id)).toEqual([
+      { revision: 1, status: 'submitted' },
+    ]);
+  });
+
+  it('refuses a second bulk save made from the same base, even after a note-only first one', async () => {
+    const { estimate } = await readyEstimate();
+    const { current } = await service.findOne(estimate.id, engineer);
+    const panel = current.panels[0];
+    const line = panel.bomLines[0];
+
+    // A note changes no total, so only the explicit bump can move `updatedAt` in Postgres.
+    const first = await editor.bulkSaveBomLines(
+      estimate.id,
+      {
+        baseUpdatedAt: current.updatedAt,
+        update: [{ id: line.id, panelId: panel.id, note: 'first' }],
+        create: [],
+      },
+      engineer,
+    );
+    expect(first.updatedAt.getTime()).toBeGreaterThan(
+      current.updatedAt.getTime(),
+    );
+
+    await expect(
+      editor.bulkSaveBomLines(
+        estimate.id,
+        {
+          baseUpdatedAt: current.updatedAt,
+          update: [{ id: line.id, panelId: panel.id, note: 'second' }],
+          create: [],
+        },
+        engineer,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // The value the client read back is accepted, so the round trip through Postgres matches.
+    const reread = await service.findOne(estimate.id, engineer);
+    await editor.bulkSaveBomLines(
+      estimate.id,
+      {
+        baseUpdatedAt: reread.current.updatedAt,
+        update: [{ id: line.id, panelId: panel.id, note: 'third' }],
+        create: [],
+      },
+      engineer,
+    );
+  });
+
   it('lets exactly one of two concurrent completes of the pricing through', async () => {
     const { estimate } = await readyEstimate();
     await service.submit(estimate.id, engineer);

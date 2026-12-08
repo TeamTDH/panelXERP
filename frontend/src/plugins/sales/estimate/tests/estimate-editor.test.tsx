@@ -171,6 +171,7 @@ function detail(options: DetailOptions = {}) {
       estimateId: 7,
       revision,
       status,
+      updatedAt: "2027-01-05T02:00:00.000Z",
       total: 12573708,
       submittedAt: status === "draft" ? null : "2027-01-05T03:00:00.000Z",
       panels: panels({ emptyB }),
@@ -269,7 +270,7 @@ describe("estimate editor totals", () => {
     expect(screen.getByTestId("bom-amount-12")).toHaveTextContent("3.750.002");
   });
 
-  it("follows a quantity as it is typed, and saves it when the cell loses focus", async () => {
+  it("follows a quantity as it is typed, and saves it with the grid's Save", async () => {
     apiPatch.mockResolvedValue({
       data: {
         ...detail().current,
@@ -294,11 +295,16 @@ describe("estimate editor totals", () => {
     expect(amountOf("revision-total")).toBe("12.451.208");
     expect(apiPatch).not.toHaveBeenCalled();
 
+    // Leaving the cell keeps the draft; only Save sends it.
     fireEvent.blur(quantity);
+    expect(apiPatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
-    expect(apiPatch).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/11", {
-      quantity: 10,
+    expect(apiPatch).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/bulk", {
+      baseUpdatedAt: "2027-01-05T02:00:00.000Z",
+      update: [{ id: 11, panelId: 1, quantity: 10 }],
+      create: [],
     });
   });
 

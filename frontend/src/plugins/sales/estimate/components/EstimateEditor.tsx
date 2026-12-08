@@ -221,6 +221,8 @@ export function EstimateEditor({
                 ) : null}
               </div>
               <EstimateBomGrid
+                // A new key per panel drops the selection of the tab left behind.
+                key={panel.id}
                 panel={panel}
                 revisionPanels={panels}
                 editor={editor}

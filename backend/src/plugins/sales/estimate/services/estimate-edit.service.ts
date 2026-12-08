@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -15,6 +16,10 @@ import {
   CreateBomLineDto,
   UpdateBomLineDto,
 } from '@plugins/sales/estimate/dto/bom-line.dto';
+import {
+  BulkBomLinesDto,
+  MAX_BULK_BOM_CHANGES,
+} from '@plugins/sales/estimate/dto/bulk-bom-lines.dto';
 import {
   CreatePanelDto,
   UpdatePanelDto,
@@ -138,30 +143,9 @@ export class EstimateEditService {
     dto: CreateBomLineDto,
     actor: AuthUserPayload,
   ): Promise<EstimateRevisionView> {
-    return this.edit(id, actor, async ({ manager, revision }) => {
-      const panel = await panelOfRevision(manager, revision.id, panelId);
-      const copy =
-        dto.itemId === undefined
-          ? {
-              itemId: null,
-              itemCode: '',
-              itemName: requireText(dto.itemName, 'Item name is required.'),
-              itemBrand: trimToNull(dto.itemBrand),
-              itemUnit: requireText(dto.itemUnit, 'Unit is required.'),
-              unitCost: 0,
-            }
-          : await this.catalogCopy(manager, dto.itemId);
-      const repo = manager.getRepository(EstimateBomLine);
-      await repo.save(
-        repo.create({
-          panelId: panel.id,
-          ...copy,
-          quantity: dto.quantity,
-          amount: 0,
-          note: trimToNull(dto.note),
-        }),
-      );
-    });
+    return this.edit(id, actor, ({ manager, revision }) =>
+      this.applyAdd(manager, revision, panelId, dto),
+    );
   }
 
   updateBomLine(
@@ -170,13 +154,9 @@ export class EstimateEditService {
     dto: UpdateBomLineDto,
     actor: AuthUserPayload,
   ): Promise<EstimateRevisionView> {
-    return this.edit(id, actor, async ({ manager, revision }) => {
-      const repo = manager.getRepository(EstimateBomLine);
-      const line = await lineOfRevision(manager, revision.id, repo, lineId);
-      if (dto.quantity !== undefined) line.quantity = dto.quantity;
-      if (dto.note !== undefined) line.note = trimToNull(dto.note);
-      await repo.save(line);
-    });
+    return this.edit(id, actor, ({ manager, revision }) =>
+      this.applyUpdate(manager, revision, lineId, dto),
+    );
   }
 
   deleteBomLine(
@@ -189,6 +169,90 @@ export class EstimateEditService {
       const line = await lineOfRevision(manager, revision.id, repo, lineId);
       await repo.delete({ id: line.id });
     });
+  }
+
+  /**
+   * Saves the draft of the whole revision at once: changes to saved lines and new lines, across
+   * panels, in the one transaction of `edit`, so a bad line leaves every line as it was. A
+   * `baseUpdatedAt` older than the revision means someone else saved since the client loaded
+   * it, and answers 409 instead of overwriting.
+   */
+  async bulkSaveBomLines(
+    id: number,
+    dto: BulkBomLinesDto,
+    actor: AuthUserPayload,
+  ): Promise<EstimateRevisionView> {
+    const changes = dto.update.length + dto.create.length;
+    if (changes === 0 || changes > MAX_BULK_BOM_CHANGES) {
+      throw new BadRequestException(
+        `A save carries 1 to ${MAX_BULK_BOM_CHANGES} line changes.`,
+      );
+    }
+    const ids = dto.update.map((line) => line.id);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('A line appears twice in one save.');
+    }
+    return this.edit(id, actor, async ({ manager, revision }) => {
+      if (dto.baseUpdatedAt.getTime() !== revision.updatedAt?.getTime()) {
+        throw new ConflictException(
+          'The estimate changed since you opened it; reload before saving.',
+        );
+      }
+      for (const line of dto.update) {
+        await this.applyUpdate(manager, revision, line.id, line, line.panelId);
+      }
+      for (const line of dto.create) {
+        await this.applyAdd(manager, revision, line.panelId, line);
+      }
+    });
+  }
+
+  private async applyAdd(
+    manager: EntityManager,
+    revision: EstimateRevision,
+    panelId: number,
+    dto: CreateBomLineDto,
+  ): Promise<void> {
+    const panel = await panelOfRevision(manager, revision.id, panelId);
+    const copy =
+      dto.itemId === undefined
+        ? {
+            itemId: null,
+            itemCode: '',
+            itemName: requireText(dto.itemName, 'Item name is required.'),
+            itemBrand: trimToNull(dto.itemBrand),
+            itemUnit: requireText(dto.itemUnit, 'Unit is required.'),
+            unitCost: 0,
+          }
+        : await this.catalogCopy(manager, dto.itemId);
+    const repo = manager.getRepository(EstimateBomLine);
+    await repo.save(
+      repo.create({
+        panelId: panel.id,
+        ...copy,
+        quantity: dto.quantity,
+        amount: 0,
+        note: trimToNull(dto.note),
+      }),
+    );
+  }
+
+  /** `panelId`, when given, must be the panel the line sits in. */
+  private async applyUpdate(
+    manager: EntityManager,
+    revision: EstimateRevision,
+    lineId: number,
+    dto: UpdateBomLineDto,
+    panelId?: number,
+  ): Promise<void> {
+    const repo = manager.getRepository(EstimateBomLine);
+    const line = await lineOfRevision(manager, revision.id, repo, lineId);
+    if (panelId !== undefined && line.panelId !== panelId) {
+      throw new NotFoundException('Line not found');
+    }
+    if (dto.quantity !== undefined) line.quantity = dto.quantity;
+    if (dto.note !== undefined) line.note = trimToNull(dto.note);
+    await repo.save(line);
   }
 
   /** Runs one edit on the locked draft, then recomputes and returns the revision. */
@@ -210,6 +274,11 @@ export class EstimateEditService {
       await work({ manager, revision });
 
       estimate.updatedBy = actor.userId;
+      // Every edit moves the revision's `updatedAt`, even one that changes no total, so a stale
+      // bulk save is caught; strictly increasing, since two edits can land in one millisecond.
+      revision.updatedAt = new Date(
+        Math.max(Date.now(), (revision.updatedAt?.getTime() ?? 0) + 1),
+      );
       return presentRevision(
         await recalculateRevision(manager, revision, estimate),
         actor,

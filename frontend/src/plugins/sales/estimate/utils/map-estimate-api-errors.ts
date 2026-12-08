@@ -8,7 +8,8 @@ export type EstimateToastKey =
   | "tagTaken"
   | "incomplete"
   | "itemInvalid"
-  | "amountTooLarge";
+  | "amountTooLarge"
+  | "stale";
 
 /**
  * Maps the server's refusal of an estimate action to a localized toast key. Rules run in
@@ -16,6 +17,7 @@ export type EstimateToastKey =
  */
 export const resolveEstimateToastKey =
   createDeleteToastKeyResolver<EstimateToastKey>([
+    [["changed since you opened"], "stale"],
     [["still a draft"], "draftOpen"],
     [["read-only"], "readOnly"],
     [["already has an estimate"], "alreadyExists"],

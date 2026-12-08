@@ -102,13 +102,26 @@
     "available": "Available",
     "short": "Short",
     "stockLoading": "Loading stock",
+    "newLine": "New",
     "notInCatalog": "Not in catalog",
     "addFreeLine": "Add material not in catalog",
+    "paste": {
+      "skippedRows": "{count} rows were skipped: they go past the existing rows or the limit of 200 per paste.",
+      "invalidCells": "{count} cells were invalid and were not applied."
+    },
     "freeLine": {
       "name": "Material name",
       "unit": "Unit",
       "brand": "Brand",
       "add": "Add"
+    },
+    "lockedByDraft": "Save or undo your changes before doing this.",
+    "codeCell": {
+      "label": "Item code",
+      "placeholder": "Type a code to add a line...",
+      "unknown": "Codes not in the catalog: {codes}.",
+      "overLimit": "Skipped {count} codes: a paste takes at most 200.",
+      "lookupFailed": "Some codes could not be looked up, try again."
     }
   },
   "review": {
@@ -169,7 +182,8 @@
     "itemInvalid": "The item is no longer active in the catalog.",
     "amountTooLarge": "The value exceeds the allowed limit.",
     "systemError": "Something went wrong, please try again later.",
-    "forbidden": "You do not have permission to do this."
+    "forbidden": "You do not have permission to do this.",
+    "stale": "The estimate was changed by someone else after you opened it. Reload before saving."
   },
   "notInCatalogList": {
     "title": "Materials not in the catalog",
@@ -183,5 +197,16 @@
     "hint": "A draft in the customer layout. Costs show only to people allowed to see prices, never to engineers. It refreshes when you change a panel or a material.",
     "frameTitle": "Quotation preview of the estimate",
     "error": "The preview could not be loaded."
+  },
+  "save": {
+    "unsaved": "Unsaved changes",
+    "clean": "Saved",
+    "save": "Save",
+    "saving": "Saving...",
+    "undo": "Undo",
+    "redo": "Redo",
+    "conflict": "The estimate was changed by someone else. Reloading discards your unsaved changes.",
+    "reload": "Reload",
+    "invalid": "Some cells are invalid; fix them before saving."
   }
 }

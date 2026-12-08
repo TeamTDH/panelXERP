@@ -133,6 +133,7 @@ function detail(options: DetailOptions = {}) {
       estimateId: 7,
       revision,
       status,
+      updatedAt: "2027-01-05T02:00:00.000Z",
       total: 1000000,
       submittedAt: status === "draft" ? null : "2027-01-05T03:00:00.000Z",
       pricedAt,
@@ -365,10 +366,15 @@ describe("an estimate that is not being priced", () => {
     expect(screen.queryByLabelText("Đơn giá CB-3X4")).not.toBeInTheDocument();
     fireEvent.change(quantity, { target: { value: "5" } });
     fireEvent.blur(quantity);
+    expect(apiPatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
-    expect(apiPatch).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/11", {
-      quantity: 5,
+    // The Save of the grid carries the quantity only, never a unit cost.
+    expect(apiPatch).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/bulk", {
+      baseUpdatedAt: "2027-01-05T02:00:00.000Z",
+      update: [{ id: 11, panelId: 1, quantity: 5 }],
+      create: [],
     });
   });
 

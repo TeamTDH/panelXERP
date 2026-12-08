@@ -77,6 +77,8 @@ const editor = {
     deleteBomLine: idle,
   },
   unsaved: false,
+  dirty: false,
+  failedKeys: new Set<string>(),
   busy: false,
 } as unknown as EstimateEditor;
 

@@ -62,6 +62,8 @@ export interface EstimateRevisionView {
   pricedAt: Date | null;
   pricedBy: number | null;
   createdAt: Date;
+  /** Moves on every edit; a client sends it back as `baseUpdatedAt` to detect a stale save. */
+  updatedAt: Date;
   /** AI lines of this revision the engineer has not verified yet. */
   unverifiedAiCount: number;
   panels: EstimatePanelView[];
@@ -155,6 +157,7 @@ export function toRevisionView(
     pricedAt: revision.pricedAt ?? null,
     pricedBy: revision.pricedBy ?? null,
     createdAt: revision.createdAt,
+    updatedAt: revision.updatedAt,
     unverifiedAiCount: tree.panels.reduce(
       (count, { bomLines }) =>
         count +

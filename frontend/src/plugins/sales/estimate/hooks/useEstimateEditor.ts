@@ -3,11 +3,11 @@
 import { useState } from "react";
 
 import { useEstimateEdits } from "@plugins/sales/estimate/hooks/api/useEstimate";
+import { useDraftHistory } from "@plugins/sales/estimate/hooks/useDraftHistory";
 import {
   draftKey,
   parseDraft,
   type DraftField,
-  type Drafts,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
 
 /** A quantity must be above zero; a cost may be zero. Panels are counted in whole units. */
@@ -24,20 +24,33 @@ function parseOptionsOf(field: DraftField) {
  */
 export function useEstimateEditor(estimateId: number, revisionKey?: number) {
   const edits = useEstimateEdits(estimateId, revisionKey);
-  const [drafts, setDrafts] = useState<Drafts>({});
+  const history = useDraftHistory();
+  const { drafts } = history;
+  // Draft keys the server refused in the last Save; typing into one takes its mark away.
+  const [failedKeys, setFailedKeys] = useState<ReadonlySet<string>>(new Set());
 
-  const setDraft = (field: DraftField, value: string) =>
-    setDrafts((previous) => ({ ...previous, [draftKey(field)]: value }));
-
-  const drop = (field: DraftField) =>
-    setDrafts((previous) => {
-      const next = { ...previous };
-      delete next[draftKey(field)];
+  const setDraft = (field: DraftField, value: string) => {
+    const key = draftKey(field);
+    history.set(key, value);
+    setFailedKeys((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
       return next;
     });
+  };
+
+  const drop = (field: DraftField) => history.discard(draftKey(field));
 
   /** Saves the typed value of a cell when it differs from the saved `saved`, else reverts it. */
   const commit = (field: DraftField, saved: number) => {
+    // Notes and new lines are saved together by the grid's Save, never one by one.
+    if (
+      field.kind === "new" ||
+      (field.kind === "bom" && field.field === "note")
+    ) {
+      return;
+    }
     const raw = drafts[draftKey(field)];
     if (raw === undefined) return;
     const value = parseDraft(raw, parseOptionsOf(field));
@@ -45,6 +58,8 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
       drop(field);
       return;
     }
+    // A line's quantity waits in the draft for the grid's Save; only the other fields save here.
+    if (field.kind === "bom" && field.field === "quantity") return;
     const settle = { onSettled: () => drop(field) };
 
     if (field.kind === "panel") {
@@ -56,11 +71,6 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
       // Only the pricing route takes a unit cost; the draft BOM route refuses it.
       edits.setUnitCost.mutate(
         { lineId: field.id, data: { unitCost: value } },
-        settle,
-      );
-    } else if (field.kind === "bom") {
-      edits.updateBomLine.mutate(
-        { lineId: field.id, data: { quantity: value } },
         settle,
       );
     } else {
@@ -77,9 +87,20 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     edits,
     drafts,
     setDraft,
+    /** Fills several cells as one undo step. */
+    setDrafts: history.setMany,
+    undo: history.undo,
+    redo: history.redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    /** Clears the `owns` drafts after a save of `sent`, unless they changed while it was in flight. */
+    resetDrafts: history.reset,
     commit,
+    failedKeys,
+    setFailedKeys,
+    dirty: history.dirty,
     /** Something typed is not saved yet, or a save is in flight. */
-    unsaved: Object.keys(drafts).length > 0 || busy,
+    unsaved: history.dirty || busy,
     busy,
   };
 }

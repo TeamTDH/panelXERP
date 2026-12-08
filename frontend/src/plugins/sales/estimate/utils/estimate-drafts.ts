@@ -9,11 +9,37 @@ export type Drafts = Readonly<Record<string, string>>;
 
 export type DraftField =
   | { kind: "panel"; id: number; field: "quantity" }
-  | { kind: "bom"; id: number; field: "quantity" | "unitCost" }
-  | { kind: "cost"; id: number; field: "amount" };
+  | { kind: "bom"; id: number; field: "quantity" | "unitCost" | "note" }
+  | { kind: "cost"; id: number; field: "amount" }
+  // A line typed or pasted in but not saved yet; `id` is a temporary negative number that no
+  // saved line can have, and `panelId` says which panel it will be added to.
+  | { kind: "new"; id: number; field: NewLineField };
+
+export type NewLineField =
+  | "panelId"
+  | "itemId"
+  | "itemCode"
+  | "itemName"
+  | "itemBrand"
+  | "itemUnit"
+  | "quantity"
+  | "unitCost"
+  | "note";
 
 export function draftKey(field: DraftField): string {
   return `${field.kind}:${field.id}:${field.field}`;
+}
+
+/** The temporary ids of the unsaved new lines of `panelId`, in the order they were created. */
+export function newLineIds(drafts: Drafts, panelId: number): number[] {
+  return Object.keys(drafts)
+    .map((key) => /^new:(-\d+):panelId$/.exec(key))
+    .filter(
+      (match): match is RegExpExecArray =>
+        match !== null && drafts[match[0]] === String(panelId),
+    )
+    .map((match) => Number(match[1]))
+    .sort((a, b) => b - a);
 }
 
 /** The figures of a panel with the unsaved entries laid over the stored ones. */
@@ -23,10 +49,17 @@ export function panelFigures(
 ): PanelFigures {
   return {
     quantity: drafts[`panel:${panel.id}:quantity`] ?? panel.quantity,
-    bomLines: panel.bomLines.map((line) => ({
-      quantity: drafts[`bom:${line.id}:quantity`] ?? line.quantity,
-      unitCost: drafts[`bom:${line.id}:unitCost`] ?? line.unitCost ?? 0,
-    })),
+    bomLines: [
+      ...panel.bomLines.map((line) => ({
+        quantity: drafts[`bom:${line.id}:quantity`] ?? line.quantity,
+        unitCost: drafts[`bom:${line.id}:unitCost`] ?? line.unitCost ?? 0,
+      })),
+      // New lines count towards the totals before they are saved.
+      ...newLineIds(drafts, panel.id).map((id) => ({
+        quantity: drafts[`new:${id}:quantity`] ?? 0,
+        unitCost: drafts[`new:${id}:unitCost`] ?? 0,
+      })),
+    ],
     costLines: (panel.costLines ?? []).map((line) => ({
       amount: drafts[`cost:${line.id}:amount`] ?? line.amount,
     })),

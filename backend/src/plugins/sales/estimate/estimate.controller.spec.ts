@@ -194,6 +194,7 @@ describe('EstimateController', () => {
       ['deletePanel', 'estimate:update'],
       ['addBomLine', 'estimate:update'],
       ['updateBomLine', 'estimate:update'],
+      ['bulkSaveBomLines', 'estimate:update'],
       ['deleteBomLine', 'estimate:update'],
       ['verifyBomLine', 'estimate:update'],
       ['verifyAll', 'estimate:update'],
@@ -647,6 +648,105 @@ describe('EstimateController', () => {
       expect(edited.panels[0].total).toBeGreaterThan(0);
       expect(edited.panels[0].bomLines[0].unitCost).toBeGreaterThan(0);
       expect(edited.panels[0].costLines).toEqual([]);
+    });
+  });
+
+  describe('bulk BOM save over HTTP', () => {
+    /** A draft with one panel and one line, and what a client holds to save it again. */
+    const draftToSave = async () => {
+      const made = await start();
+      const panel = bodyOf(
+        await post(`/${made.id}/panels`, ENGINEER_A, {
+          tag: 'P',
+          quantity: 1,
+        }).expect(201),
+      ).panels[0];
+      const view = bodyOf(
+        await post(`/${made.id}/panels/${panel.id}/bom-lines`, ENGINEER_A, {
+          itemId,
+          quantity: 1,
+        }).expect(201),
+      ) as Body & { updatedAt: string };
+      return {
+        id: made.id,
+        panelId: panel.id,
+        lineId: view.panels[0].bomLines[0].id,
+        baseUpdatedAt: view.updatedAt,
+      };
+    };
+
+    it('reaches the bulk route, not the single-line one, and saves', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      const res = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: [{ id: lineId, panelId, quantity: 4 }],
+        create: [{ panelId, itemId, quantity: 2 }],
+      }).expect(200);
+
+      expect(fixture.bomLines.rows.map((row) => row.quantity)).toEqual([4, 2]);
+      expectPriceFree(bodyOf(res));
+    });
+
+    it.each([
+      [
+        'a unit cost on a created line',
+        'create',
+        { itemId, quantity: 1, unitCost: 5 },
+      ],
+      [
+        'a unit cost on an updated line',
+        'update',
+        { id: 1, quantity: 1, unitCost: 5 },
+      ],
+      [
+        'an amount on an updated line',
+        'update',
+        { id: 1, quantity: 1, amount: 5 },
+      ],
+    ])('rejects %s (400) and changes nothing', async (_label, kind, line) => {
+      const { id, panelId, baseUpdatedAt } = await draftToSave();
+
+      await patch(`/${id}/bom-lines/bulk`, DIRECTOR, {
+        baseUpdatedAt,
+        update: kind === 'update' ? [{ panelId, ...line }] : [],
+        create: kind === 'create' ? [{ panelId, ...line }] : [],
+      }).expect(400);
+
+      expect(fixture.bomLines.rows).toHaveLength(1);
+      expect(fixture.bomLines.rows[0].quantity).toBe(1);
+    });
+
+    it('answers 403 to an actor lacking estimate:update, and changes nothing', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      for (const token of [SALES_A, MANAGER, PURCHASING]) {
+        await patch(`/${id}/bom-lines/bulk`, token, {
+          baseUpdatedAt,
+          update: [{ id: lineId, panelId, quantity: 9 }],
+          create: [],
+        }).expect(403);
+      }
+      expect(fixture.bomLines.rows[0].quantity).toBe(1);
+    });
+
+    it('keeps the figures in the body for a price holder and drops them for an engineer', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      const asEngineer = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: [{ id: lineId, panelId, quantity: 2 }],
+        create: [],
+      }).expect(200);
+      expectPriceFree(bodyOf(asEngineer));
+
+      const next = (asEngineer.body as { updatedAt: string }).updatedAt;
+      const asDirector = await patch(`/${id}/bom-lines/bulk`, DIRECTOR, {
+        baseUpdatedAt: next,
+        update: [{ id: lineId, panelId, quantity: 3 }],
+        create: [],
+      }).expect(200);
+      expect(bodyOf(asDirector).panels[0].bomLines[0].amount).toBe(3000);
     });
   });
 

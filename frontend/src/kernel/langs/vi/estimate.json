@@ -102,13 +102,26 @@
     "available": "Khả dụng",
     "short": "Thiếu",
     "stockLoading": "Đang tải tồn kho",
+    "newLine": "Mới",
     "notInCatalog": "Chưa có trong catalog",
     "addFreeLine": "Thêm vật tư ngoài catalog",
+    "paste": {
+      "skippedRows": "Đã bỏ {count} dòng vì vượt quá số dòng hiện có hoặc giới hạn 200 dòng mỗi lần dán.",
+      "invalidCells": "{count} ô không hợp lệ nên chưa được áp dụng."
+    },
     "freeLine": {
       "name": "Tên vật tư",
       "unit": "ĐVT",
       "brand": "Hãng",
       "add": "Thêm"
+    },
+    "lockedByDraft": "Hãy lưu hoặc hoàn tác thay đổi trước khi thao tác này.",
+    "codeCell": {
+      "label": "Mã vật tư",
+      "placeholder": "Gõ mã để thêm dòng...",
+      "unknown": "Mã không có trong danh mục: {codes}.",
+      "overLimit": "Đã bỏ {count} mã vì vượt giới hạn 200 mã mỗi lần dán.",
+      "lookupFailed": "Không tra được một số mã, hãy thử lại."
     }
   },
   "review": {
@@ -169,7 +182,8 @@
     "itemInvalid": "Vật tư không còn hiệu lực trong danh mục.",
     "amountTooLarge": "Giá trị vượt quá giới hạn cho phép.",
     "systemError": "Đã có lỗi xảy ra, vui lòng thử lại sau.",
-    "forbidden": "Bạn không có quyền thực hiện chức năng này."
+    "forbidden": "Bạn không có quyền thực hiện chức năng này.",
+    "stale": "Dự toán đã được người khác thay đổi sau khi bạn mở. Hãy tải lại trước khi lưu."
   },
   "notInCatalogList": {
     "title": "Vật tư chưa có trong catalog",
@@ -183,5 +197,16 @@
     "hint": "Bản nháp theo mẫu gửi khách. Giá vốn chỉ hiện với người được xem giá, kỹ thuật viên không thấy. Tự cập nhật khi bạn sửa tủ hoặc vật tư.",
     "frameTitle": "Bản xem trước báo giá của dự toán",
     "error": "Không tải được bản xem trước."
+  },
+  "save": {
+    "unsaved": "Có thay đổi chưa lưu",
+    "clean": "Đã lưu",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "conflict": "Dự toán đã được người khác thay đổi. Tải lại sẽ bỏ các thay đổi chưa lưu của bạn.",
+    "reload": "Tải lại",
+    "invalid": "Có ô chưa hợp lệ, hãy sửa trước khi lưu."
   }
 }

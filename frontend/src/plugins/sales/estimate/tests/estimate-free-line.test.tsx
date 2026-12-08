@@ -87,6 +87,8 @@ const editor = {
   commit: vi.fn(),
   edits: { addBomLine, updateBomLine: idle, deleteBomLine: idle },
   unsaved: false,
+  dirty: false,
+  failedKeys: new Set<string>(),
   busy: false,
 } as unknown as EstimateEditor;
 
