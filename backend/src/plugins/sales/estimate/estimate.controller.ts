@@ -30,6 +30,7 @@ import {
   UpdateBomLineDto,
 } from '@plugins/sales/estimate/dto/bom-line.dto';
 import { BulkBomLinesDto } from '@plugins/sales/estimate/dto/bulk-bom-lines.dto';
+import { CellColorsDto } from '@plugins/sales/estimate/dto/cell-colors.dto';
 import {
   CreateCostLineDto,
   UpdateCostLineDto,
@@ -279,7 +280,8 @@ export class EstimateController {
     return this.editor.addBomLine(id, panelId, dto, user);
   }
 
-  // Declared before `:id/bom-lines/:lineId`, or ParseIntPipe would try to read "bulk" as a line id.
+  // `bulk` and `colors` are declared before `:id/bom-lines/:lineId`, or ParseIntPipe would try to
+  // read them as a line id.
   @Patch(':id/bom-lines/bulk')
   @RequirePermission(ESTIMATE_UPDATE)
   @ApiOperation({
@@ -302,6 +304,31 @@ export class EstimateController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.editor.bulkSaveBomLines(id, dto, user);
+  }
+
+  // Also before `:lineId`, for the same reason as `bulk`.
+  @Patch(':id/bom-lines/colors')
+  @RequirePermission(ESTIMATE_UPDATE)
+  @ApiOperation({
+    summary: 'Color or clear cells of BOM lines',
+    description:
+      'A color is a note for the eye: it does not recompute the estimate or move its updatedAt. Refused like any edit once the revision is submitted. All or nothing, at most 200 cells.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: CellColorsDto })
+  @ApiResponse({ status: 200, description: 'The revision as it now stands' })
+  @ApiResponse({
+    status: 400,
+    description: 'A cell, a color or a line is invalid; nothing saved',
+  })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 409, description: READ_ONLY })
+  saveCellColors(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CellColorsDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.editor.saveCellColors(id, dto, user);
   }
 
   @Patch(':id/bom-lines/:lineId')

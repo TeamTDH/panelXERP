@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 
 import { uniqueViolationConflict } from '@shared/utils/db-error.util';
 
@@ -20,6 +20,7 @@ import {
   BulkBomLinesDto,
   MAX_BULK_BOM_CHANGES,
 } from '@plugins/sales/estimate/dto/bulk-bom-lines.dto';
+import { CellColorsDto } from '@plugins/sales/estimate/dto/cell-colors.dto';
 import {
   CreatePanelDto,
   UpdatePanelDto,
@@ -28,10 +29,12 @@ import { EstimateBomLine } from '@plugins/sales/estimate/entities/estimate-bom-l
 import { EstimateCostLine } from '@plugins/sales/estimate/entities/estimate-cost-line.entity';
 import { EstimatePanel } from '@plugins/sales/estimate/entities/estimate-panel.entity';
 import { EstimateRevision } from '@plugins/sales/estimate/entities/estimate-revision.entity';
+import { Estimate } from '@plugins/sales/estimate/entities/estimate.entity';
 import { EstimateService } from '@plugins/sales/estimate/services/estimate.service';
 import { presentRevision } from '@plugins/sales/estimate/utils/estimate-price-visibility.util';
 import {
   lineOfRevision,
+  loadRevisionView,
   panelOfRevision,
   recalculateRevision,
   type EstimateRevisionView,
@@ -207,6 +210,57 @@ export class EstimateEditService {
     });
   }
 
+  /**
+   * Colors or clears cells of saved lines. A color is a note for the eye, so this takes the same
+   * locks and refusals as an edit (an actor who may write, a draft, a request being estimated) but
+   * recomputes nothing and leaves `updatedAt` alone: a stale figure is not rewritten here, and a
+   * colleague holding unsaved changes is not sent a conflict by a color.
+   */
+  async saveCellColors(
+    id: number,
+    dto: CellColorsDto,
+    actor: AuthUserPayload,
+  ): Promise<EstimateRevisionView> {
+    const cells = dto.changes.map(
+      (change) => `${change.lineId}:${change.column}`,
+    );
+    if (new Set(cells).size !== cells.length) {
+      throw new BadRequestException('A cell appears twice in one request.');
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const { revision } = await this.lockDraft(manager, id, actor);
+
+      const lineIds = [...new Set(dto.changes.map((change) => change.lineId))];
+      const panelIds = new Set(
+        (
+          await manager
+            .getRepository(EstimatePanel)
+            .find({ where: { revisionId: revision.id } })
+        ).map((panel) => panel.id),
+      );
+      const repo = manager.getRepository(EstimateBomLine);
+      const lines = new Map(
+        (await repo.find({ where: { id: In(lineIds) } }))
+          .filter((line) => panelIds.has(line.panelId))
+          .map((line) => [line.id, line]),
+      );
+      if (lines.size !== lineIds.length) {
+        throw new NotFoundException('Line not found');
+      }
+
+      for (const change of dto.changes) {
+        const line = lines.get(change.lineId) as EstimateBomLine;
+        const next = { ...(line.cellColors ?? {}) };
+        if (change.color === null) delete next[change.column];
+        else next[change.column] = change.color;
+        line.cellColors = next;
+      }
+      for (const line of lines.values()) await repo.save(line);
+
+      return presentRevision(await loadRevisionView(manager, revision), actor);
+    });
+  }
+
   private async applyAdd(
     manager: EntityManager,
     revision: EstimateRevision,
@@ -255,6 +309,23 @@ export class EstimateEditService {
     await repo.save(line);
   }
 
+  /** Locks the estimate for the actor and returns its latest revision, which must be an editable draft. */
+  private async lockDraft(
+    manager: EntityManager,
+    estimateId: number,
+    actor: AuthUserPayload,
+  ): Promise<{ estimate: Estimate; revision: EstimateRevision }> {
+    const { estimate, request } = await this.estimates.lockForWrite(
+      manager,
+      estimateId,
+      actor,
+    );
+    const revision = await this.estimates.latestRevisionOf(manager, estimate);
+    this.estimates.assertDraft(revision);
+    this.estimates.assertRequestEstimatable(request, 'edited');
+    return { estimate, revision };
+  }
+
   /** Runs one edit on the locked draft, then recomputes and returns the revision. */
   private edit(
     estimateId: number,
@@ -262,14 +333,11 @@ export class EstimateEditService {
     work: (context: DraftContext) => Promise<void>,
   ): Promise<EstimateRevisionView> {
     return this.dataSource.transaction(async (manager) => {
-      const { estimate, request } = await this.estimates.lockForWrite(
+      const { estimate, revision } = await this.lockDraft(
         manager,
         estimateId,
         actor,
       );
-      const revision = await this.estimates.latestRevisionOf(manager, estimate);
-      this.estimates.assertDraft(revision);
-      this.estimates.assertRequestEstimatable(request, 'edited');
 
       await work({ manager, revision });
 

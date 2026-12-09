@@ -195,6 +195,7 @@ describe('EstimateController', () => {
       ['addBomLine', 'estimate:update'],
       ['updateBomLine', 'estimate:update'],
       ['bulkSaveBomLines', 'estimate:update'],
+      ['saveCellColors', 'estimate:update'],
       ['deleteBomLine', 'estimate:update'],
       ['verifyBomLine', 'estimate:update'],
       ['verifyAll', 'estimate:update'],
@@ -715,6 +716,43 @@ describe('EstimateController', () => {
 
       expect(fixture.bomLines.rows).toHaveLength(1);
       expect(fixture.bomLines.rows[0].quantity).toBe(1);
+    });
+
+    it('reaches the colors route, not the single-line one, and answers 403 to a reader', async () => {
+      const { id, lineId } = await draftToSave();
+
+      const res = await patch(`/${id}/bom-lines/colors`, ENGINEER_A, {
+        changes: [{ lineId, column: 'note', color: 'yellow' }],
+      }).expect(200);
+
+      expect(fixture.bomLines.rows[0].cellColors).toEqual({ note: 'yellow' });
+      expectPriceFree(bodyOf(res));
+      for (const token of [SALES_A, MANAGER, PURCHASING]) {
+        await patch(`/${id}/bom-lines/colors`, token, {
+          changes: [{ lineId, column: 'note', color: 'red' }],
+        }).expect(403);
+      }
+      expect(fixture.bomLines.rows[0].cellColors).toEqual({ note: 'yellow' });
+    });
+
+    it.each([
+      [
+        'a column outside the set',
+        { lineId: 1, column: 'unitCost', color: 'red' },
+      ],
+      [
+        'a color outside the palette',
+        { lineId: 1, column: 'note', color: '#ff0000' },
+      ],
+      ['a missing color', { lineId: 1, column: 'note' }],
+    ])('rejects %s (400) and changes nothing', async (_label, change) => {
+      const { id } = await draftToSave();
+
+      await patch(`/${id}/bom-lines/colors`, ENGINEER_A, {
+        changes: [change],
+      }).expect(400);
+
+      expect(fixture.bomLines.rows[0].cellColors ?? {}).toEqual({});
     });
 
     it('answers 403 to an actor lacking estimate:update, and changes nothing', async () => {

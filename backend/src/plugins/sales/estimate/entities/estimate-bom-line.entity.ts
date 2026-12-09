@@ -81,4 +81,8 @@ export class EstimateBomLine {
   /** The engineer's check of an AI line; editing the line does not set it. */
   @Column({ type: 'boolean', name: 'is_verified', default: false })
   isVerified: boolean;
+
+  /** Colors given to cells of the line, `{ column: color }`; a note for the eye, never an input. */
+  @Column({ type: 'jsonb', name: 'cell_colors', default: () => "'{}'::jsonb" })
+  cellColors: Record<string, string>;
 }

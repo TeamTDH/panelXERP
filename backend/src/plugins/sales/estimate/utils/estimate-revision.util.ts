@@ -26,6 +26,8 @@ export interface EstimateBomLineView {
   aiConfidence: number | null;
   aiNote: string | null;
   isVerified: boolean;
+  /** Colors given to cells of the line, `{ column: color }`. */
+  cellColors: Record<string, string>;
 }
 
 export interface EstimateCostLineView {
@@ -189,6 +191,7 @@ export function toRevisionView(
         aiConfidence: line.aiConfidence ?? null,
         aiNote: line.aiNote ?? null,
         isVerified: line.isVerified,
+        cellColors: line.cellColors ?? {},
       })),
       costLines: costLines.map((line) => ({
         id: line.id,

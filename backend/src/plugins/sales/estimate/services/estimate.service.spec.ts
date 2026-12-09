@@ -407,6 +407,31 @@ describe('EstimateService', () => {
       }
     });
 
+    it('carries the cell colors into the revision it makes', async () => {
+      const fixture = buildEstimateFixture();
+      const { estimate } = await startEstimate(fixture);
+      await enterFixtureBom(fixture, estimate.id, DIRECTOR);
+      const first = (await fixture.service.findOne(estimate.id, DIRECTOR))
+        .current.panels[0].bomLines[0];
+      await fixture.editor.saveCellColors(
+        estimate.id,
+        {
+          changes: [{ lineId: first.id, column: 'quantity', color: 'orange' }],
+        },
+        DIRECTOR,
+      );
+      await fixture.service.submit(estimate.id, DIRECTOR);
+
+      const draft = (await fixture.service.revise(estimate.id, DIRECTOR))
+        .current;
+
+      expect(draft.panels[0].bomLines[0].cellColors).toEqual({
+        quantity: 'orange',
+      });
+      // A copy, not the same object: coloring the new draft must not recolor the old revision.
+      expect(draft.panels[0].bomLines[0].id).not.toBe(first.id);
+    });
+
     it('recomputes when a line changes or goes, and when the panel quantity changes', async () => {
       const fixture = buildEstimateFixture();
       const { estimate } = await startEstimate(fixture);
