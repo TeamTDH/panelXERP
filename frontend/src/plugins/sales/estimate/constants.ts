@@ -56,6 +56,9 @@ export const estimateApiRoutes = {
   /** Saves the BOM draft of every panel at once. */
   bulkBomLines: (id: number | string) =>
     `/sales/estimates/${id}/bom-lines/bulk`,
+  /** Colors or clears cells of BOM lines; a color moves no figure and no `updatedAt`. */
+  cellColors: (id: number | string) =>
+    `/sales/estimates/${id}/bom-lines/colors`,
   unitCost: (id: number | string, lineId: number | string) =>
     `/sales/estimates/${id}/bom-lines/${lineId}/unit-cost`,
   verifyBomLine: (id: number | string, lineId: number | string) =>

@@ -105,9 +105,52 @@
     "newLine": "New",
     "notInCatalog": "Not in catalog",
     "addFreeLine": "Add material not in catalog",
+    "flat": {
+      "view": "View mode",
+      "byPanel": "By panel",
+      "all": "All",
+      "panel": "Panel",
+      "hint": "The All view is for reading and filtering the materials of every panel. To edit, go back to By panel."
+    },
+    "menu": {
+      "label": "Cell actions",
+      "copy": "Copy",
+      "fillDown": "Fill down",
+      "color": "Color",
+      "delete": "Delete row",
+      "fillNeedsRows": "Select two rows or more to fill down.",
+      "fillIdentity": "Select Quantity or Note cells to fill down.",
+      "unsavedRow": "This line is not saved: undo it instead of deleting it."
+    },
+    "color": {
+      "label": "Color the selected cells",
+      "clear": "Clear color",
+      "saveFirst": "Save before coloring: a line that is not saved cannot be colored.",
+      "unsavedSkipped": "{count} cells of unsaved lines were skipped.",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "red": "Red",
+      "orange": "Orange",
+      "gray": "Gray"
+    },
+    "resize": {
+      "label": "Resize column {column}"
+    },
+    "filter": {
+      "open": "Filter column {column}",
+      "title": "Filter by {column}",
+      "search": "Search values",
+      "selectAll": "Select all (clear filter)",
+      "blank": "(Blank)",
+      "noMatch": "No matching value",
+      "noRows": "No row matches the filter",
+      "pasteDisabled": "A column filter is on: clear it to paste or fill."
+    },
     "paste": {
       "skippedRows": "{count} rows were skipped: they go past the existing rows or the limit of 200 per paste.",
-      "invalidCells": "{count} cells were invalid and were not applied."
+      "invalidCells": "{count} cells were invalid and were not applied.",
+      "skippedIdentity": "{count} code, name, brand and unit cells were skipped: those columns cannot be edited yet."
     },
     "freeLine": {
       "name": "Material name",

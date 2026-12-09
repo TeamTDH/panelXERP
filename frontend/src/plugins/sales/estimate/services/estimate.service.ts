@@ -18,6 +18,7 @@ import type {
   UpdateCostLineDto,
   UpdatePanelDto,
 } from "@plugins/sales/estimate/types";
+import type { CellColorsDto } from "@plugins/sales/estimate/utils/cell-colors";
 
 export async function getEstimates(
   params: EstimateListParams = {},
@@ -141,6 +142,17 @@ export async function saveBomLines(
 ): Promise<EstimateRevision> {
   const { data } = await api.patch<EstimateRevision>(
     estimateApiRoutes.bulkBomLines(id),
+    payload,
+  );
+  return data;
+}
+
+export async function saveCellColors(
+  id: number,
+  payload: CellColorsDto,
+): Promise<EstimateRevision> {
+  const { data } = await api.patch<EstimateRevision>(
+    estimateApiRoutes.cellColors(id),
     payload,
   );
   return data;

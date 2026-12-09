@@ -50,6 +50,8 @@ export interface EstimateBomLine {
   aiConfidence?: number | null;
   aiNote?: string | null;
   isVerified?: boolean;
+  /** Colors given to cells of the line, `{ column: color }`; absent on a line not yet saved. */
+  cellColors?: Record<string, string>;
 }
 
 export interface EstimateCostLine {

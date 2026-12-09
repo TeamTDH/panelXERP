@@ -25,10 +25,15 @@ import {
 
 import { EstimateBomGrid } from "./EstimateBomGrid";
 import { EstimateCostLines } from "./EstimateCostLines";
+import { EstimateFlatTable } from "./EstimateFlatTable";
 import { EstimatePanelModal } from "./EstimatePanelModal";
 
 import type { EstimateEditor as EstimateEditorState } from "@plugins/sales/estimate/hooks/useEstimateEditor";
 import type { EstimateRevision } from "@plugins/sales/estimate/types";
+import type { ColumnFilters } from "@plugins/sales/estimate/utils/grid-filter";
+
+/** One shared empty value, so a panel with no filter does not hand the grid a new object each render. */
+const NO_FILTERS: ColumnFilters = {};
 
 interface EstimateEditorProps {
   revision: EstimateRevision;
@@ -59,6 +64,13 @@ export function EstimateEditor({
   const [chosenPanelId, setChosenPanelId] = useState<number | null>(null);
   const [panelModal, setPanelModal] = useState<"add" | "edit" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The flat view lists every panel's materials read-only, with one set of filters of its own.
+  const [flat, setFlat] = useState(false);
+  const [flatFilters, setFlatFilters] = useState<ColumnFilters>(NO_FILTERS);
+  // Column filters per panel live here, so they outlast the grid a change of tab unmounts.
+  const [filtersByPanel, setFiltersByPanel] = useState<
+    Record<number, ColumnFilters>
+  >({});
 
   const panels = revision.panels;
   const unverifiedAiCount = revision.unverifiedAiCount ?? 0;
@@ -100,153 +112,196 @@ export function EstimateEditor({
       >
         {panel && quantityField ? (
           <div className="flex flex-col gap-4">
-            <Tabs
-              aria-label={t("panels")}
-              activeKey={String(panel.id)}
-              onChange={(key) => setChosenPanelId(Number(key))}
-              items={panels.map((entry) => ({
-                key: String(entry.id),
-                label: entry.tag,
-                count: entry.bomLines.length,
-              }))}
-            />
+            <div
+              role="group"
+              aria-label={t("bom.flat.view")}
+              className="flex gap-2 text-sm"
+            >
+              {([false, true] as const).map((showFlat) => (
+                <button
+                  key={String(showFlat)}
+                  type="button"
+                  aria-pressed={flat === showFlat}
+                  className={`cursor-pointer rounded-md border px-3 py-1 ${flat === showFlat ? "border-brand font-semibold text-brand" : "border-border-secondary text-text-secondary"}`}
+                  onClick={() => setFlat(showFlat)}
+                >
+                  {showFlat ? t("bom.flat.all") : t("bom.flat.byPanel")}
+                </button>
+              ))}
+            </div>
+            {flat ? (
+              <EstimateFlatTable
+                panels={panels}
+                drafts={drafts}
+                filters={flatFilters}
+                onFiltersChange={setFlatFilters}
+              />
+            ) : (
+              <>
+                <Tabs
+                  aria-label={t("panels")}
+                  activeKey={String(panel.id)}
+                  onChange={(key) => setChosenPanelId(Number(key))}
+                  items={panels.map((entry) => ({
+                    key: String(entry.id),
+                    label: entry.tag,
+                    count: entry.bomLines.length,
+                  }))}
+                />
 
-            <div className="flex flex-wrap items-end gap-6 rounded-lg border border-border-secondary p-3">
-              <div className="min-w-48 flex-1">
-                <div className="text-xs font-semibold uppercase text-text-tertiary">
-                  {t("panel.description")}
-                </div>
-                <div className="text-sm text-text-primary">
-                  {panel.description || t("emptyValue")}
-                </div>
-                {panel.isAiGenerated ? (
-                  <div className="mt-1 flex items-start gap-1.5">
-                    <span className="rounded bg-info-bg px-1.5 py-0.5 text-[10px] font-bold uppercase text-info-text">
-                      {t("review.ai")}
-                    </span>
-                    {panel.aiNote ? (
-                      <span className="text-xs text-text-secondary">
-                        {panel.aiNote}
-                      </span>
+                <div className="flex flex-wrap items-end gap-6 rounded-lg border border-border-secondary p-3">
+                  <div className="min-w-48 flex-1">
+                    <div className="text-xs font-semibold uppercase text-text-tertiary">
+                      {t("panel.description")}
+                    </div>
+                    <div className="text-sm text-text-primary">
+                      {panel.description || t("emptyValue")}
+                    </div>
+                    {panel.isAiGenerated ? (
+                      <div className="mt-1 flex items-start gap-1.5">
+                        <span className="rounded bg-info-bg px-1.5 py-0.5 text-[10px] font-bold uppercase text-info-text">
+                          {t("review.ai")}
+                        </span>
+                        {panel.aiNote ? (
+                          <span className="text-xs text-text-secondary">
+                            {panel.aiNote}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
-                ) : null}
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase text-text-tertiary">
-                  {t("panel.quantity")}
+                  <div>
+                    <div className="text-xs font-semibold uppercase text-text-tertiary">
+                      {t("panel.quantity")}
+                    </div>
+                    {editable ? (
+                      <NumberInput
+                        aria-label={t("panel.quantityOf", { tag: panel.tag })}
+                        className="w-24 text-right"
+                        value={
+                          drafts[draftKey(quantityField)] ?? panel.quantity
+                        }
+                        decimalScale={0}
+                        allowNegative={false}
+                        max={ESTIMATE_PANEL_QUANTITY_MAX}
+                        onChange={(event) =>
+                          setDraft(quantityField, event.target.value)
+                        }
+                        onBlur={() => commit(quantityField, panel.quantity)}
+                      />
+                    ) : (
+                      <div className="text-sm font-semibold">
+                        {panel.quantity}
+                      </div>
+                    )}
+                  </div>
+                  {activeTotals ? (
+                    <>
+                      <div className="text-right">
+                        <div className="text-xs font-semibold uppercase text-text-tertiary">
+                          {t("panel.unitCost")}
+                        </div>
+                        <div
+                          className="text-sm font-semibold tabular-nums"
+                          data-testid="panel-unit-cost"
+                        >
+                          {formatCurrency(activeTotals.unitCost)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-semibold uppercase text-text-tertiary">
+                          {t("panel.total")}
+                        </div>
+                        <div
+                          className="text-sm font-bold tabular-nums"
+                          data-testid="panel-total"
+                        >
+                          {formatCurrency(activeTotals.total)}
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+                  {editable ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="cursor-pointer text-text-secondary"
+                        aria-label={t("panel.edit")}
+                        title={t("panel.edit")}
+                        onClick={() => setPanelModal("edit")}
+                      >
+                        <Icon name="edit" size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className="cursor-pointer text-danger-text"
+                        aria-label={t("panel.remove")}
+                        title={t("panel.remove")}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Icon name="trash" size={18} />
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                {editable ? (
-                  <NumberInput
-                    aria-label={t("panel.quantityOf", { tag: panel.tag })}
-                    className="w-24 text-right"
-                    value={drafts[draftKey(quantityField)] ?? panel.quantity}
-                    decimalScale={0}
-                    allowNegative={false}
-                    max={ESTIMATE_PANEL_QUANTITY_MAX}
-                    onChange={(event) =>
-                      setDraft(quantityField, event.target.value)
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h5 className="text-sm font-semibold text-brand">
+                      {t("bom.title")}
+                    </h5>
+                    {editable && unverifiedAiCount > 0 ? (
+                      <button
+                        type="button"
+                        className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-brand"
+                        // Like the per-line verify: it refetches the revision under the drafts.
+                        disabled={edits.verifyAll.isPending || editor.dirty}
+                        title={
+                          editor.dirty ? t("bom.lockedByDraft") : undefined
+                        }
+                        onClick={() => edits.verifyAll.mutate()}
+                      >
+                        <Icon name="check" size={14} />
+                        {t("review.verifyAll")}
+                      </button>
+                    ) : null}
+                  </div>
+                  <EstimateBomGrid
+                    // A new key per panel drops the selection of the tab left behind.
+                    key={panel.id}
+                    panel={panel}
+                    revisionPanels={panels}
+                    editor={editor}
+                    editable={editable}
+                    pricing={pricing}
+                    filters={filtersByPanel[panel.id] ?? NO_FILTERS}
+                    onFiltersChange={(next) =>
+                      setFiltersByPanel((current) => ({
+                        ...current,
+                        [panel.id]: next,
+                      }))
                     }
-                    onBlur={() => commit(quantityField, panel.quantity)}
                   />
-                ) : (
-                  <div className="text-sm font-semibold">{panel.quantity}</div>
-                )}
-              </div>
-              {activeTotals ? (
-                <>
-                  <div className="text-right">
-                    <div className="text-xs font-semibold uppercase text-text-tertiary">
-                      {t("panel.unitCost")}
-                    </div>
-                    <div
-                      className="text-sm font-semibold tabular-nums"
-                      data-testid="panel-unit-cost"
-                    >
-                      {formatCurrency(activeTotals.unitCost)}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs font-semibold uppercase text-text-tertiary">
-                      {t("panel.total")}
-                    </div>
-                    <div
-                      className="text-sm font-bold tabular-nums"
-                      data-testid="panel-total"
-                    >
-                      {formatCurrency(activeTotals.total)}
-                    </div>
-                  </div>
-                </>
-              ) : null}
-              {editable ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="cursor-pointer text-text-secondary"
-                    aria-label={t("panel.edit")}
-                    title={t("panel.edit")}
-                    onClick={() => setPanelModal("edit")}
-                  >
-                    <Icon name="edit" size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className="cursor-pointer text-danger-text"
-                    aria-label={t("panel.remove")}
-                    title={t("panel.remove")}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <Icon name="trash" size={18} />
-                  </button>
                 </div>
-              ) : null}
-            </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h5 className="text-sm font-semibold text-brand">
-                  {t("bom.title")}
-                </h5>
-                {editable && unverifiedAiCount > 0 ? (
-                  <button
-                    type="button"
-                    className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-brand"
-                    // Like the per-line verify: it refetches the revision under the drafts.
-                    disabled={edits.verifyAll.isPending || editor.dirty}
-                    title={editor.dirty ? t("bom.lockedByDraft") : undefined}
-                    onClick={() => edits.verifyAll.mutate()}
-                  >
-                    <Icon name="check" size={14} />
-                    {t("review.verifyAll")}
-                  </button>
+                {canSeePrice ? (
+                  <div className="flex flex-col gap-2">
+                    <h5 className="text-sm font-semibold text-brand">
+                      {t("cost.title")}
+                    </h5>
+                    {/* Cost lines are priced on the submitted revision, never on a draft. */}
+                    <EstimateCostLines
+                      panel={panel}
+                      editor={editor}
+                      editable={pricing}
+                    />
+                    <p className="text-xs text-text-tertiary">
+                      {t("cost.hint")}
+                    </p>
+                  </div>
                 ) : null}
-              </div>
-              <EstimateBomGrid
-                // A new key per panel drops the selection of the tab left behind.
-                key={panel.id}
-                panel={panel}
-                revisionPanels={panels}
-                editor={editor}
-                editable={editable}
-                pricing={pricing}
-              />
-            </div>
-
-            {canSeePrice ? (
-              <div className="flex flex-col gap-2">
-                <h5 className="text-sm font-semibold text-brand">
-                  {t("cost.title")}
-                </h5>
-                {/* Cost lines are priced on the submitted revision, never on a draft. */}
-                <EstimateCostLines
-                  panel={panel}
-                  editor={editor}
-                  editable={pricing}
-                />
-                <p className="text-xs text-text-tertiary">{t("cost.hint")}</p>
-              </div>
-            ) : null}
+              </>
+            )}
           </div>
         ) : (
           <EmptyState bordered={false} icon="package" message={t("noPanels")} />

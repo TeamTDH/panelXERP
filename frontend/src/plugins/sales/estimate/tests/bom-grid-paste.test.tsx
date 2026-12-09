@@ -140,6 +140,9 @@ const quantityOf = (id: number) =>
 const noteOf = (id: number) =>
   screen.getByLabelText(`Ghi chú VT-${id}`) as HTMLInputElement;
 
+const identity = (column: "code" | "name" | "brand" | "unit", id: number) =>
+  screen.getByTestId(`bom-${column}-${id}`);
+
 /** Pastes `text` while the first cell of the grid is active. */
 function pasteAt(input: HTMLElement, text: string) {
   act(() => input.focus());
@@ -368,5 +371,82 @@ describe("EstimateBomGrid clipboard", () => {
     setData.mockClear();
     fireEvent.copy(quantityOf(1), { clipboardData: { setData } });
     expect(setData.mock.calls[0][1]).not.toContain("1000");
+  });
+
+  it("copies all six columns of a block", () => {
+    renderGrid();
+    act(() => identity("code", 1).focus());
+    for (let step = 0; step < 5; step += 1) {
+      fireEvent.keyDown(identity("code", 1), {
+        key: "ArrowRight",
+        shiftKey: true,
+      });
+    }
+    fireEvent.keyDown(identity("code", 1), {
+      key: "ArrowDown",
+      shiftKey: true,
+    });
+    const setData = vi.fn();
+
+    fireEvent.copy(identity("code", 1), { clipboardData: { setData } });
+
+    // Code, name, brand (empty), unit, quantity, note (empty); no price.
+    expect(setData).toHaveBeenCalledWith(
+      "text/plain",
+      "VT-1\tItem 1\t\tCái\t2\t\nVT-2\tItem 2\t\tCái\t3\t",
+    );
+    expect(setData.mock.calls[0][1]).not.toContain("1000");
+  });
+
+  it("skips identity cells on paste and says how many", () => {
+    renderGrid();
+
+    // Text meant only for identity cells writes nothing, not even into the note.
+    pasteAt(identity("code", 1), "X\tY\tZ\tW");
+    expect(noteOf(1).value).toBe("");
+    expect(quantityOf(1).value).toBe("2");
+    expect(stepCalls.value).toBe(0);
+
+    // One value into one identity cell is refused too, and counted.
+    pasteAt(identity("brand", 1), "Acme");
+    expect(noteOf(1).value).toBe("");
+    expect(stepCalls.value).toBe(0);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Đã bỏ qua 1 ô mã, tên, hãng, ĐVT",
+    );
+
+    pasteAt(identity("code", 1), "X\tY\tZ\tW\t7\tnote one");
+
+    // Quantity and note take their values; the four identity cells are left alone.
+    expect(quantityOf(1).value).toBe("7");
+    expect(noteOf(1).value).toBe("note one");
+    expect(identity("code", 1).textContent).toBe("VT-1");
+    expect(identity("name", 1).textContent).toContain("Item 1");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Đã bỏ qua 4 ô mã, tên, hãng, ĐVT",
+    );
+  });
+
+  it("does not fill identity cells with Ctrl+Enter", () => {
+    renderGrid();
+    act(() => identity("code", 1).focus());
+    fireEvent.keyDown(identity("code", 1), {
+      key: "ArrowDown",
+      shiftKey: true,
+    });
+    fireEvent.keyDown(identity("code", 1), {
+      key: "ArrowDown",
+      shiftKey: true,
+    });
+
+    fireEvent.keyDown(identity("code", 1), { key: "Enter", ctrlKey: true });
+
+    expect(stepCalls.value).toBe(0);
+    expect(noteOf(1).value).toBe("");
+    expect(noteOf(2).value).toBe("");
+    expect(identity("code", 2).textContent).toBe("VT-2");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Đã bỏ qua 3 ô mã, tên, hãng, ĐVT",
+    );
   });
 });

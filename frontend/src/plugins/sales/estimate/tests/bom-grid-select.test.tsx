@@ -132,6 +132,8 @@ const quantityOf = (id: number) =>
   screen.getByLabelText(`Số lượng VT-${id}`) as HTMLInputElement;
 const noteOf = (id: number) =>
   screen.getByLabelText(`Ghi chú VT-${id}`) as HTMLInputElement;
+const identity = (column: "code" | "name" | "brand" | "unit", id: number) =>
+  screen.getByTestId(`bom-${column}-${id}`);
 const selected = (element: HTMLElement) =>
   element.closest("td")?.getAttribute("data-selected") === "true";
 
@@ -151,9 +153,18 @@ describe("EstimateBomGrid cell selection", () => {
     fireEvent.keyDown(quantityOf(1), { key: "Tab" });
     expect(document.activeElement).toBe(noteOf(1));
 
-    // Tab off the end of a row goes to the first cell of the next one.
+    // Tab off the end of a row goes to the first cell (the code) of the next one.
     fireEvent.keyDown(noteOf(1), { key: "Tab" });
-    expect(document.activeElement).toBe(quantityOf(2));
+    expect(document.activeElement).toBe(identity("code", 2));
+    for (const [from, to] of [
+      [identity("code", 2), identity("name", 2)],
+      [identity("name", 2), identity("brand", 2)],
+      [identity("brand", 2), identity("unit", 2)],
+      [identity("unit", 2), quantityOf(2)],
+    ]) {
+      fireEvent.keyDown(from, { key: "Tab" });
+      expect(document.activeElement).toBe(to);
+    }
 
     fireEvent.keyDown(quantityOf(2), { key: "Enter" });
     expect(document.activeElement).toBe(quantityOf(3));
@@ -162,7 +173,32 @@ describe("EstimateBomGrid cell selection", () => {
     expect(document.activeElement).toBe(quantityOf(2));
 
     fireEvent.keyDown(quantityOf(2), { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(noteOf(1));
+    expect(document.activeElement).toBe(identity("unit", 2));
+  });
+
+  it("selects the identity columns with the keyboard and the mouse", () => {
+    renderGrid();
+    act(() => identity("code", 1).focus());
+
+    // Shift+Right grows the block over name, brand and unit; the active cell stays put.
+    for (let step = 0; step < 3; step += 1) {
+      fireEvent.keyDown(identity("code", 1), {
+        key: "ArrowRight",
+        shiftKey: true,
+      });
+    }
+    for (const column of ["code", "name", "brand", "unit"] as const) {
+      expect(selected(identity(column, 1))).toBe(true);
+    }
+    expect(selected(quantityOf(1))).toBe(false);
+    expect(document.activeElement).toBe(identity("code", 1));
+
+    // A drag from a unit cell to a note cell covers the cells between them.
+    fireEvent.mouseDown(identity("unit", 2));
+    fireEvent.mouseEnter(noteOf(3).closest("td") as HTMLElement);
+    expect(selected(identity("unit", 3))).toBe(true);
+    expect(selected(quantityOf(2))).toBe(true);
+    expect(selected(identity("code", 3))).toBe(false);
   });
 
   it("extends selection with Shift+arrow", () => {

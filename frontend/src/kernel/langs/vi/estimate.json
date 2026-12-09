@@ -105,9 +105,52 @@
     "newLine": "Mới",
     "notInCatalog": "Chưa có trong catalog",
     "addFreeLine": "Thêm vật tư ngoài catalog",
+    "flat": {
+      "view": "Chế độ xem",
+      "byPanel": "Theo tủ",
+      "all": "Gộp",
+      "panel": "Tủ",
+      "hint": "Chế độ gộp chỉ để xem và lọc vật tư của mọi tủ. Muốn sửa, chuyển về Theo tủ."
+    },
+    "menu": {
+      "label": "Thao tác với ô",
+      "copy": "Sao chép",
+      "fillDown": "Điền xuống",
+      "color": "Tô màu",
+      "delete": "Xoá dòng",
+      "fillNeedsRows": "Chọn từ hai dòng trở lên để điền xuống.",
+      "fillIdentity": "Chọn ô Số lượng hoặc Ghi chú để điền xuống.",
+      "unsavedRow": "Dòng chưa lưu: hãy hoàn tác thay vì xoá."
+    },
+    "color": {
+      "label": "Tô màu ô đã chọn",
+      "clear": "Bỏ màu",
+      "saveFirst": "Lưu trước khi tô màu: dòng chưa lưu không tô được.",
+      "unsavedSkipped": "Đã bỏ qua {count} ô của dòng chưa lưu.",
+      "yellow": "Vàng",
+      "green": "Xanh lá",
+      "blue": "Xanh dương",
+      "red": "Đỏ",
+      "orange": "Cam",
+      "gray": "Xám"
+    },
+    "resize": {
+      "label": "Đổi độ rộng cột {column}"
+    },
+    "filter": {
+      "open": "Lọc cột {column}",
+      "title": "Lọc theo {column}",
+      "search": "Tìm giá trị",
+      "selectAll": "Chọn tất cả (bỏ lọc)",
+      "blank": "(Trống)",
+      "noMatch": "Không có giá trị phù hợp",
+      "noRows": "Không có dòng nào khớp bộ lọc",
+      "pasteDisabled": "Đang lọc cột: bỏ lọc để dán hoặc điền loạt."
+    },
     "paste": {
       "skippedRows": "Đã bỏ {count} dòng vì vượt quá số dòng hiện có hoặc giới hạn 200 dòng mỗi lần dán.",
-      "invalidCells": "{count} ô không hợp lệ nên chưa được áp dụng."
+      "invalidCells": "{count} ô không hợp lệ nên chưa được áp dụng.",
+      "skippedIdentity": "Đã bỏ qua {count} ô mã, tên, hãng, ĐVT vì các cột này chưa sửa được."
     },
     "freeLine": {
       "name": "Tên vật tư",
