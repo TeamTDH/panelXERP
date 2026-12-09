@@ -19,7 +19,7 @@ function parseOptionsOf(field: DraftField) {
 
 /**
  * The state of one draft revision being edited: what is typed and not saved yet, and the
- * saving of it. A cell saves when it loses focus; until then its typed value feeds the live
+ * saving of it. A pricing cell saves when it loses focus (the rest wait for the grid's Save); until then its typed value feeds the live
  * totals, and afterwards the server's answer replaces it.
  */
 export function useEstimateEditor(estimateId: number, revisionKey?: number) {
@@ -44,9 +44,12 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
 
   /** Saves the typed value of a cell when it differs from the saved `saved`, else reverts it. */
   const commit = (field: DraftField, saved: number) => {
-    // Notes and new lines are saved together by the grid's Save, never one by one.
+    // Notes, new lines and panel quantities are saved together by the grid's Save, never one by
+    // one. A panel quantity returns before the check below: a wrong one must stay in the draft,
+    // or pressing Save (which takes the focus off the field first) would find nothing to refuse.
     if (
       field.kind === "new" ||
+      field.kind === "panel" ||
       (field.kind === "bom" && field.field === "note")
     ) {
       return;
@@ -62,12 +65,7 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     if (field.kind === "bom" && field.field === "quantity") return;
     const settle = { onSettled: () => drop(field) };
 
-    if (field.kind === "panel") {
-      edits.updatePanel.mutate(
-        { panelId: field.id, data: { quantity: value } },
-        settle,
-      );
-    } else if (field.kind === "bom" && field.field === "unitCost") {
+    if (field.kind === "bom" && field.field === "unitCost") {
       // Only the pricing route takes a unit cost; the draft BOM route refuses it.
       edits.setUnitCost.mutate(
         { lineId: field.id, data: { unitCost: value } },
@@ -89,6 +87,16 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     setDraft,
     /** Fills several cells as one undo step. */
     setDrafts: history.setMany,
+    /** Removes several entries as one undo step (a line that was never saved, a panel's drafts). */
+    removeDrafts: history.removeMany,
+    /** Drops entries whose value was saved elsewhere: no undo step, and undo cannot bring them back. */
+    discardDrafts: (keys: readonly string[]) => {
+      keys.forEach(history.discard);
+      setFailedKeys((current) => {
+        const next = new Set([...current].filter((key) => !keys.includes(key)));
+        return next.size === current.size ? current : next;
+      });
+    },
     undo: history.undo,
     redo: history.redo,
     canUndo: history.canUndo,

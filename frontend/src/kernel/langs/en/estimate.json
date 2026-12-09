@@ -95,14 +95,13 @@
     "quantityOf": "Quantity of {code}",
     "unitCostOf": "Unit cost of {code}",
     "noteOf": "Note of {code}",
-    "removeTitle": "Delete item",
-    "removeDescription": "Delete the line {code} from the panel?",
     "removeLine": "Delete line {code}",
     "onHand": "On hand",
     "available": "Available",
     "short": "Short",
     "stockLoading": "Loading stock",
     "newLine": "New",
+    "deleted": "Deleted on Save",
     "notInCatalog": "Not in catalog",
     "addFreeLine": "Add material not in catalog",
     "flat": {
@@ -119,8 +118,7 @@
       "color": "Color",
       "delete": "Delete row",
       "fillNeedsRows": "Select two rows or more to fill down.",
-      "fillIdentity": "Select Quantity or Note cells to fill down.",
-      "unsavedRow": "This line is not saved: undo it instead of deleting it."
+      "fillIdentity": "Select Quantity or Note cells to fill down."
     },
     "color": {
       "label": "Color the selected cells",
@@ -250,6 +248,8 @@
     "redo": "Redo",
     "conflict": "The estimate was changed by someone else. Reloading discards your unsaved changes.",
     "reload": "Reload",
-    "invalid": "Some cells are invalid; fix them before saving."
+    "invalid": "Some cells are invalid; fix them before saving.",
+    "tooMany": "A save carries at most {max} changes: drop some or save in turns.",
+    "refused": "The server refused this save (a line or a panel is no longer in the estimate, or the data is invalid). Reload the estimate and try again."
   }
 }

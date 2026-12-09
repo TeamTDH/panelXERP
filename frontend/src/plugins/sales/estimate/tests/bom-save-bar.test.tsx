@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import React, { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NotificationProvider } from "@/kernel/core/contexts/NotificationContext";
@@ -17,8 +18,12 @@ import viModal from "@/kernel/langs/vi/modal.json";
 import viStatus from "@/kernel/langs/vi/status.json";
 
 import { ItemPermission } from "@plugins/catalog/item/permissions/item-permission.keys";
-import { toBulkPayload } from "@plugins/sales/estimate/components/BomSaveBar";
+import {
+  BomSaveBar,
+  toBulkPayload,
+} from "@plugins/sales/estimate/components/BomSaveBar";
 import { EstimateDetailPage } from "@plugins/sales/estimate/components/EstimateDetailPage";
+import { useEstimateEditor } from "@plugins/sales/estimate/hooks/useEstimateEditor";
 import { EstimatePermission } from "@plugins/sales/estimate/permissions/estimate-permission.keys";
 
 import type { EstimateRevision } from "@plugins/sales/estimate/types";
@@ -305,15 +310,12 @@ describe("the grid's Save", () => {
     finish({ data: detail().current });
   });
 
-  it("locks delete verify and add while dirty", async () => {
+  it("locks verify and add while dirty, but not delete", async () => {
     await typeQuantity("10");
 
-    expect(screen.getByLabelText("Xoá dòng CB-3X4")).toBeDisabled();
     expect(screen.getByPlaceholderText(viEstimate.bom.addItem)).toBeDisabled();
-    expect(screen.getByLabelText("Xoá dòng CB-3X4")).toHaveAttribute(
-      "title",
-      viEstimate.bom.lockedByDraft,
-    );
+    // Deleting only marks the line in the draft, so a draft does not lock it.
+    expect(screen.getByLabelText("Xoá dòng CB-3X4")).toBeEnabled();
   });
 
   it("double click sends once", async () => {
@@ -423,6 +425,8 @@ describe("toBulkPayload", () => {
 
     expect(payload.dto).toEqual({
       baseUpdatedAt: "2027-01-05T02:00:00.000Z",
+      delete: [],
+      panels: [],
       update: [{ id: 11, panelId: 1, quantity: 10, note: "check" }],
       create: [
         { panelId: 2, itemId: 501, quantity: 4, note: null },
@@ -442,5 +446,275 @@ describe("toBulkPayload", () => {
     expect(
       toBulkPayload({ "bom:11:quantity": "0" }, revision).invalidKeys,
     ).toEqual(["bom:11:quantity"]);
+  });
+
+  it("carries deletions and panel quantities, taken from what the revision still has", () => {
+    const payload = toBulkPayload(
+      {
+        "del:11": "1",
+        "panel:1:quantity": "3",
+        // The panel quantity of panel 2 equals the stored one: nothing to send.
+        "panel:2:quantity": "1",
+        // A panel and a line the revision no longer has (deleted meanwhile): never sent.
+        "panel:99:quantity": "5",
+        "del:999": "1",
+      },
+      revision,
+    );
+
+    expect(payload.dto.delete).toEqual([11]);
+    expect(payload.dto.panels).toEqual([{ id: 1, quantity: 3 }]);
+    expect(payload.panelKeys).toEqual(["panel:1:quantity"]);
+    expect(payload.invalidKeys).toEqual([]);
+  });
+
+  it("ignores the quantity and note drafts of a line marked for deletion", () => {
+    const payload = toBulkPayload(
+      { "del:11": "1", "bom:11:quantity": "", "bom:11:note": "x" },
+      revision,
+    );
+
+    // The cell is read only now and would never be fixed: it must not block the save.
+    expect(payload.dto.update).toEqual([]);
+    expect(payload.dto.delete).toEqual([11]);
+    expect(payload.invalidKeys).toEqual([]);
+  });
+
+  it.each(["0", "", "1.5", "abc"])(
+    "refuses the panel quantity %j and does not send it",
+    (typed) => {
+      const payload = toBulkPayload({ "panel:1:quantity": typed }, revision);
+
+      expect(payload.invalidKeys).toEqual(["panel:1:quantity"]);
+    },
+  );
+});
+
+/** The bar on a real editor, so a test can seed drafts the grid will create in a later task. */
+describe("the Save bar with deletions and panel quantities", () => {
+  const control = {
+    editor: null as unknown as ReturnType<typeof useEstimateEditor>,
+  };
+
+  function Bar({ revision }: { revision: EstimateRevision }) {
+    const editor = useEstimateEditor(7);
+    useEffect(() => {
+      control.editor = editor;
+    });
+    return (
+      <>
+        <BomSaveBar editor={editor} revision={revision} estimateId={7} />
+        <pre data-testid="drafts">{JSON.stringify(editor.drafts)}</pre>
+        <pre data-testid="failed">{[...editor.failedKeys].join(",")}</pre>
+      </>
+    );
+  }
+
+  function renderBar(
+    revision = detail().current as unknown as EstimateRevision,
+  ) {
+    return render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <NextIntlClientProvider
+          locale="vi"
+          messages={{
+            common: viCommon,
+            estimate: viEstimate,
+            modal: viModal,
+            status: viStatus,
+          }}
+        >
+          <NotificationProvider>
+            <Bar revision={revision} />
+          </NotificationProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+  }
+  const seed = (entries: Record<string, string>) =>
+    act(() => control.editor.setDrafts(entries));
+  const drafts = () =>
+    JSON.parse(screen.getByTestId("drafts").textContent ?? "{}");
+  const sentBody = () => apiPatch.mock.calls[0][1] as Record<string, unknown>;
+
+  it("sends a save that holds only a deletion", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    renderBar();
+    seed({ "del:11": "1" });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ delete: [11], update: [], create: [] });
+    await waitFor(() => expect(drafts()).toEqual({}));
+  });
+
+  it("sends a save that holds only a panel quantity", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    renderBar();
+    seed({ "panel:1:quantity": "3" });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ panels: [{ id: 1, quantity: 3 }] });
+  });
+
+  it("saves a line marked for deletion even when its quantity draft was left blank", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    renderBar();
+    seed({ "bom:11:quantity": "", "del:11": "1" });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("failed").textContent).toBe("");
+  });
+
+  it("blocks a bad panel quantity and marks it", async () => {
+    renderBar();
+    seed({ "panel:1:quantity": "0" });
+
+    fireEvent.click(saveButton());
+
+    expect(apiPatch).not.toHaveBeenCalled();
+    expect(screen.getByTestId("failed").textContent).toBe("panel:1:quantity");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("does not send more than 200 changes and says so", async () => {
+    const lines = Array.from({ length: 201 }, (_, n) =>
+      line(1000 + n, `L-${n}`, `Line ${n}`, 1, 100, 100),
+    );
+    const base = detail().current as unknown as EstimateRevision;
+    renderBar({
+      ...base,
+      panels: [{ ...base.panels[0], bomLines: lines }],
+    } as EstimateRevision);
+    seed(Object.fromEntries(lines.map((entry) => [`del:${entry.id}`, "1"])));
+
+    fireEvent.click(saveButton());
+
+    expect(apiPatch).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("200");
+    // The draft is kept so the reader can drop some and save in turns.
+    expect(Object.keys(drafts())).toHaveLength(201);
+  });
+
+  it("marks the panel the server refused from errors[].field, as production answers", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          // Production keeps the sentences without a path and puts the path in `errors`.
+          message: ["quantity must not be greater than 10000"],
+          errors: [
+            {
+              field: "panels.0.quantity",
+              message: "quantity must not be greater than 10000",
+            },
+          ],
+        },
+      },
+    });
+    renderBar();
+    seed({ "panel:1:quantity": "3" });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(screen.getByTestId("failed").textContent).toBe("panel:1:quantity"),
+    );
+    expect(drafts()).toEqual({ "panel:1:quantity": "3" });
+  });
+
+  it("maps panels.N to the panel that was sent, not to its place in the revision", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { errors: [{ field: "panels.0.quantity", message: "bad" }] },
+      },
+    });
+    renderBar();
+    // Panel 1 is unchanged, so panel 2 is the first (and only) entry of `panels`.
+    seed({ "panel:2:quantity": "3" });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(screen.getByTestId("failed").textContent).toBe("panel:2:quantity"),
+    );
+  });
+
+  it("sends exactly 200 changes", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    const lines = Array.from({ length: 200 }, (_, n) =>
+      line(1000 + n, `L-${n}`, `Line ${n}`, 1, 100, 100),
+    );
+    const base = detail().current as unknown as EstimateRevision;
+    renderBar({
+      ...base,
+      panels: [{ ...base.panels[0], bomLines: lines }],
+    } as EstimateRevision);
+    seed(Object.fromEntries(lines.map((entry) => [`del:${entry.id}`, "1"])));
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect((sentBody().delete as number[]).length).toBe(200);
+  });
+
+  it("also tells a 400 that names no cell in words", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { errors: [{ field: "delete", message: "bad" }] },
+      },
+    });
+    renderBar();
+    seed({ "del:11": "1" });
+
+    fireEvent.click(saveButton());
+
+    await screen.findByText(viEstimate.save.refused);
+    expect(screen.getByTestId("failed").textContent).toBe("");
+  });
+
+  it("tells the reader about a refusal that names no cell and keeps the draft", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 404,
+        data: { message: "Line not found" },
+      },
+    });
+    renderBar();
+    seed({ "del:11": "1" });
+
+    fireEvent.click(saveButton());
+
+    await screen.findByText(viEstimate.save.refused);
+    expect(drafts()).toEqual({ "del:11": "1" });
+  });
+
+  it("clears only what was sent when more is marked while the save is in flight", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    apiPatch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderBar();
+    seed({ "del:11": "1" });
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    seed({ "del:12": "1" });
+    await act(async () => finish({ data: detail().current }));
+
+    await waitFor(() => expect(drafts()).toEqual({ "del:12": "1" }));
   });
 });

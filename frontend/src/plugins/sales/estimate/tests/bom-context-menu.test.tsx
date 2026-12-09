@@ -108,6 +108,7 @@ function Harness({
       stepCalls.value += 1;
       history.setMany(entries);
     },
+    removeDrafts: history.removeMany,
     commit: vi.fn(),
     edits: {
       addBomLine: idle,
@@ -123,14 +124,19 @@ function Harness({
     busy: false,
   } as unknown as EstimateEditor;
   return (
-    <EstimateBomGrid
-      panel={panel}
-      revisionPanels={[panel]}
-      editor={editor}
-      editable={editable}
-      filters={filters}
-      onFiltersChange={filters ? vi.fn() : undefined}
-    />
+    <>
+      <button type="button" onClick={history.undo}>
+        undo-step
+      </button>
+      <EstimateBomGrid
+        panel={panel}
+        revisionPanels={[panel]}
+        editor={editor}
+        editable={editable}
+        filters={filters}
+        onFiltersChange={filters ? vi.fn() : undefined}
+      />
+    </>
   );
 }
 
@@ -156,6 +162,8 @@ const quantityOf = (id: number) =>
 const noteOf = (id: number) =>
   screen.getByLabelText(`Ghi chú VT-${id}`) as HTMLInputElement;
 const cellOf = (input: HTMLElement) => input.closest("td") as HTMLElement;
+const rowOf = (id: number) =>
+  screen.getByTestId(`bom-code-${id}`).closest("tr") as HTMLElement;
 const code = (id: number) => screen.getByTestId(`bom-code-${id}`);
 const menu = () => screen.getByRole("menu");
 const item = (name: string) => screen.getByRole("menuitem", { name });
@@ -237,37 +245,34 @@ describe("context menu", () => {
     );
   });
 
-  it("opens the delete confirmation for the line under the cursor", () => {
+  it("marks the line under the cursor for deletion, without asking and without the server", () => {
     renderGrid();
     fireEvent.contextMenu(cellOf(quantityOf(2)));
 
     fireEvent.click(item("Xoá dòng"));
 
-    const dialog = screen.getByRole("alertdialog");
-    expect(dialog.textContent).toContain("VT-2");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(deleteBomLine.mutate).not.toHaveBeenCalled();
+    expect(rowOf(2).dataset.deleted).toBe("true");
+    expect(rowOf(1).dataset.deleted).toBeUndefined();
+    expect(rowOf(2).className).toContain("line-through");
+    expect(quantityOf(2).readOnly).toBe(true);
   });
 
-  it("keeps delete locked while a draft exists, also when it appears after the menu opened", () => {
+  it("keeps delete available while another draft exists", () => {
     renderGrid();
     fireEvent.contextMenu(cellOf(quantityOf(2)));
-    expect(isDisabled(item("Xoá dòng"))).toBe(false);
-
     // Typing into another cell makes a draft while the menu is still open.
     fireEvent.change(noteOf(3), { target: { value: "typed" } });
 
-    expect(isDisabled(item("Xoá dòng"))).toBe(true);
+    expect(isDisabled(item("Xoá dòng"))).toBe(false);
     fireEvent.click(item("Xoá dòng"));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(deleteBomLine.mutate).not.toHaveBeenCalled();
-    // The reason is readable by a screen reader, not only a tooltip.
-    const reason = document.getElementById(
-      item("Xoá dòng").getAttribute("aria-describedby") ?? "",
-    );
-    expect(reason?.textContent).toContain("lưu");
+
+    expect(rowOf(2).dataset.deleted).toBe("true");
+    expect(noteOf(3).value).toBe("typed");
   });
 
-  it("does not delete a line that is not saved yet", () => {
+  it("takes a line that is not saved yet out of the draft", () => {
     renderGrid({
       initial: {
         "new:-1:panelId": "1",
@@ -280,11 +285,52 @@ describe("context menu", () => {
     });
     fireEvent.contextMenu(cellOf(screen.getByLabelText("Số lượng NEW-1")));
 
-    expect(isDisabled(item("Xoá dòng"))).toBe(true);
     fireEvent.click(item("Xoá dòng"));
 
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByLabelText("Số lượng NEW-1")).toBeNull();
     expect(deleteBomLine.mutate).not.toHaveBeenCalled();
+  });
+
+  it("deletes every row of the selection in one undo step", () => {
+    renderGrid();
+    fireEvent.mouseDown(cellOf(quantityOf(1)));
+    fireEvent.mouseEnter(cellOf(quantityOf(3)));
+    fireEvent.mouseUp(cellOf(quantityOf(3)));
+    // A right click inside the selection keeps it.
+    fireEvent.mouseDown(cellOf(quantityOf(2)), { button: 2 });
+    fireEvent.contextMenu(cellOf(quantityOf(2)));
+
+    expect(document.querySelectorAll("td[data-selected='true']").length).toBe(
+      3,
+    );
+    fireEvent.click(item("Xoá dòng"));
+
+    for (const id of [1, 2, 3]) expect(rowOf(id).dataset.deleted).toBe("true");
+    // The block is dropped; closing the menu only hands the focus back to the clicked cell.
+    expect(
+      document.querySelectorAll("td[data-selected='true']").length,
+    ).toBeLessThan(2);
+
+    fireEvent.click(screen.getByText("undo-step"));
+
+    for (const id of [1, 2, 3]) {
+      expect(rowOf(id).dataset.deleted).toBeUndefined();
+    }
+  });
+
+  it("leaves a deleted row alone when a block is filled down", () => {
+    renderGrid();
+    fireEvent.contextMenu(cellOf(quantityOf(2)));
+    fireEvent.click(item("Xoá dòng"));
+
+    fireEvent.mouseDown(cellOf(quantityOf(1)));
+    fireEvent.mouseEnter(cellOf(quantityOf(3)));
+    fireEvent.mouseUp(cellOf(quantityOf(3)));
+    fireEvent.contextMenu(cellOf(quantityOf(1)));
+    fireEvent.click(item("Điền xuống"));
+
+    expect(quantityOf(3).value).toBe("2");
+    expect(quantityOf(2).value).toBe("3");
   });
 
   it("turns fill down off for one row and while a filter hides rows", () => {
@@ -327,20 +373,6 @@ describe("context menu", () => {
 
     expect(proceeded).toBe(true);
     expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("deletes the line under the cursor, not the first line of the selection", () => {
-    renderGrid();
-    fireEvent.mouseDown(cellOf(quantityOf(1)));
-    fireEvent.mouseEnter(cellOf(quantityOf(3)));
-    fireEvent.mouseUp(cellOf(quantityOf(3)));
-    // A right click inside the selection keeps it, on line 2.
-    fireEvent.mouseDown(cellOf(quantityOf(2)), { button: 2 });
-    fireEvent.contextMenu(cellOf(quantityOf(2)));
-
-    fireEvent.click(item("Xoá dòng"));
-
-    expect(screen.getByRole("alertdialog").textContent).toContain("VT-2");
   });
 
   it("gives the focus back to the cell after a choice", async () => {

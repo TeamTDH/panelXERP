@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -305,6 +304,8 @@ describe("estimate editor totals", () => {
       baseUpdatedAt: "2027-01-05T02:00:00.000Z",
       update: [{ id: 11, panelId: 1, quantity: 10 }],
       create: [],
+      delete: [],
+      panels: [],
     });
   });
 
@@ -324,36 +325,44 @@ describe("estimate editor totals", () => {
 });
 
 describe("deleting lines", () => {
-  it("asks before removing a BOM line, then removes exactly that line", async () => {
-    apiDelete.mockResolvedValue({ data: detail().current });
+  it("marks a BOM line for deletion without asking, and Save sends exactly that id", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
     renderPage();
     await screen.findByTestId("revision-total");
 
     fireEvent.click(screen.getByLabelText("Xoá dòng CB-3X4"));
-    expect(apiDelete).not.toHaveBeenCalled();
-    await screen.findByText("Xoá dòng vật tư CB-3X4 khỏi tủ?");
 
-    fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: viCommon.delete,
-      }),
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(apiDelete).not.toHaveBeenCalled();
+    expect(screen.getByTestId("bom-code-11").closest("tr")).toHaveAttribute(
+      "data-deleted",
+      "true",
     );
 
-    await waitFor(() => expect(apiDelete).toHaveBeenCalledTimes(1));
-    expect(apiDelete).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/11");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(apiPatch).toHaveBeenCalledWith("/sales/estimates/7/bom-lines/bulk", {
+      baseUpdatedAt: "2027-01-05T02:00:00.000Z",
+      update: [],
+      create: [],
+      delete: [11],
+      panels: [],
+    });
+    expect(apiDelete).not.toHaveBeenCalled();
   });
 
-  it("leaves the line alone when the removal is cancelled", async () => {
+  it("brings the line back when the mark is undone", async () => {
     renderPage();
     await screen.findByTestId("revision-total");
 
     fireEvent.click(screen.getByLabelText("Xoá dòng CB-3X4"));
-    fireEvent.click(
-      await screen.findByRole("button", { name: viCommon.cancel }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn tác" }));
 
-    expect(apiDelete).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Số lượng CB-3X4")).toBeInTheDocument();
+    expect(screen.getByTestId("bom-code-11").closest("tr")).not.toHaveAttribute(
+      "data-deleted",
+    );
+    expect(screen.getByLabelText("Số lượng CB-3X4")).toBeEnabled();
   });
 });
 

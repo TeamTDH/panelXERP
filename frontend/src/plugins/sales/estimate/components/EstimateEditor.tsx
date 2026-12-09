@@ -16,7 +16,9 @@ import { ItemPermission } from "@plugins/catalog/item/permissions/item-permissio
 import { ESTIMATE_PANEL_QUANTITY_MAX } from "@plugins/sales/estimate/constants";
 import {
   draftKey,
+  newLineIds,
   panelFigures,
+  parseDraft,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
 import {
   computePanelTotals,
@@ -29,7 +31,10 @@ import { EstimateFlatTable } from "./EstimateFlatTable";
 import { EstimatePanelModal } from "./EstimatePanelModal";
 
 import type { EstimateEditor as EstimateEditorState } from "@plugins/sales/estimate/hooks/useEstimateEditor";
-import type { EstimateRevision } from "@plugins/sales/estimate/types";
+import type {
+  EstimatePanel,
+  EstimateRevision,
+} from "@plugins/sales/estimate/types";
 import type { ColumnFilters } from "@plugins/sales/estimate/utils/grid-filter";
 
 /** One shared empty value, so a panel with no filter does not hand the grid a new object each render. */
@@ -59,7 +64,7 @@ export function EstimateEditor({
   const tCommon = useTranslations("common");
   const { can } = useAuth();
   const canSeePrice = can(ItemPermission.referencePriceRead);
-  const { drafts, setDraft, commit, edits } = editor;
+  const { drafts, setDraft, edits, failedKeys, discardDrafts } = editor;
 
   const [chosenPanelId, setChosenPanelId] = useState<number | null>(null);
   const [panelModal, setPanelModal] = useState<"add" | "edit" | null>(null);
@@ -92,6 +97,38 @@ export function EstimateEditor({
   const quantityField = panel
     ? ({ kind: "panel", id: panel.id, field: "quantity" } as const)
     : null;
+  const typedQuantity = quantityField
+    ? drafts[draftKey(quantityField)]
+    : undefined;
+  // A wrong quantity stays in the draft (Save refuses it), so the field has to show it.
+  const quantityInvalid =
+    quantityField !== null &&
+    (failedKeys.has(draftKey(quantityField)) ||
+      (typedQuantity !== undefined &&
+        parseDraft(typedQuantity, { positive: true, integer: true }) === null));
+
+  /** Drops the drafts of `target`: its quantity only, or with its lines too once it is gone. */
+  const dropPanelDrafts = (target: EstimatePanel, withLines: boolean) => {
+    const own = [`panel:${target.id}:quantity`];
+    if (withLines) {
+      for (const line of target.bomLines) {
+        own.push(`del:${line.id}`);
+        for (const field of ["quantity", "note", "unitCost"]) {
+          own.push(`bom:${line.id}:${field}`);
+        }
+      }
+      for (const cost of target.costLines ?? []) {
+        own.push(`cost:${cost.id}:amount`);
+      }
+      for (const id of newLineIds(drafts, target.id)) {
+        own.push(
+          ...Object.keys(drafts).filter((key) => key.startsWith(`new:${id}:`)),
+        );
+      }
+    }
+    // Not filtered by `drafts`: those are the values of the render that opened the dialog.
+    discardDrafts(own);
+  };
 
   return (
     <>
@@ -187,7 +224,7 @@ export function EstimateEditor({
                         onChange={(event) =>
                           setDraft(quantityField, event.target.value)
                         }
-                        onBlur={() => commit(quantityField, panel.quantity)}
+                        aria-invalid={quantityInvalid || undefined}
                       />
                     ) : (
                       <div className="text-sm font-semibold">
@@ -386,9 +423,15 @@ export function EstimateEditor({
           isOpen={panelModal === "edit"}
           onClose={() => setPanelModal(null)}
           panel={panel}
-          onSubmit={(data) =>
-            edits.updatePanel.mutateAsync({ panelId: panel.id, data })
-          }
+          onSubmit={async (data) => {
+            const saved = await edits.updatePanel.mutateAsync({
+              panelId: panel.id,
+              data,
+            });
+            // The dialog saved the quantity itself, so a quantity typed in the field is stale.
+            dropPanelDrafts(panel, false);
+            return saved;
+          }}
         />
       ) : null}
       <ConfirmDialog
@@ -402,6 +445,7 @@ export function EstimateEditor({
         onConfirm={() => {
           if (!panel) return;
           edits.deletePanel.mutate(panel.id, {
+            onSuccess: () => dropPanelDrafts(panel, true),
             onSettled: () => setConfirmDelete(false),
           });
         }}

@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import { estimateQueryKeys } from "@plugins/sales/estimate/constants";
 import {
+  deleteKey,
   draftKey,
   newLineIds,
   parseDraft,
@@ -19,11 +20,17 @@ import type {
   EstimateRevision,
 } from "@plugins/sales/estimate/types";
 
+/** One save carries at most this many changes (the server's limit, counted over all four lists). */
+export const BULK_SAVE_MAX_CHANGES = 200;
+
 interface BomSavePayload {
-  dto: BulkBomLinesDto;
+  /** All four lists are filled by every save, empty ones included. */
+  dto: Required<BulkBomLinesDto>;
   /** Per `update[i]` and `create[i]`, the draft keys behind it, to mark a refused line. */
   updateKeys: string[][];
   createKeys: string[][];
+  /** Per `panels[i]`, the draft key of its quantity. */
+  panelKeys: string[];
   /** Draft keys that hold something the server would refuse; nothing is sent while any exist. */
   invalidKeys: string[];
 }
@@ -42,21 +49,49 @@ export function toBulkPayload(
       baseUpdatedAt: revision.updatedAt ?? "",
       update: [],
       create: [],
+      delete: [],
+      panels: [],
     },
     updateKeys: [],
     createKeys: [],
+    panelKeys: [],
     invalidKeys: [],
   };
 
+  // Panels and lines come from the revision, never from the draft keys: a panel or a line that
+  // is gone (deleted meanwhile) must not reach the server, which would refuse the whole save.
   for (const panel of revision.panels) {
+    const panelKey = draftKey({
+      kind: "panel",
+      id: panel.id,
+      field: "quantity",
+    });
+    if (drafts[panelKey] !== undefined) {
+      const quantity = parseDraft(drafts[panelKey], {
+        positive: true,
+        integer: true,
+      });
+      if (quantity === null) payload.invalidKeys.push(panelKey);
+      else if (quantity !== panel.quantity) {
+        payload.dto.panels.push({ id: panel.id, quantity });
+        payload.panelKeys.push(panelKey);
+      }
+    }
+
     for (const line of panel.bomLines) {
+      // A line marked for deletion goes as it is: its cells are read only, so a blank quantity
+      // left in them would never be fixed and must not block the save.
+      if (drafts[deleteKey(line.id)] === "1") {
+        payload.dto.delete.push(line.id);
+        continue;
+      }
       const quantityKey = draftKey({
         kind: "bom",
         id: line.id,
         field: "quantity",
       });
       const noteKey = draftKey({ kind: "bom", id: line.id, field: "note" });
-      const change: BulkBomLinesDto["update"][number] = {
+      const change: NonNullable<BulkBomLinesDto["update"]>[number] = {
         id: line.id,
         panelId: panel.id,
       };
@@ -106,29 +141,47 @@ export function toBulkPayload(
   return payload;
 }
 
-/** Keys the grid Save carries; panel quantities and costs are committed by their own requests. */
+/** Keys the grid Save carries; unit costs and cost lines are committed by their own requests. */
 const isGridKey = (key: string) =>
-  key.startsWith("new:") || /^bom:\d+:(quantity|note)$/.test(key);
+  key.startsWith("new:") ||
+  /^bom:\d+:(quantity|note)$/.test(key) ||
+  /^del:\d+$/.test(key) ||
+  /^panel:\d+:quantity$/.test(key);
 
-/** The draft keys named by the server's per-field messages ("update.0.quantity must be…"). */
+/**
+ * The draft keys the server refused. Production answers `errors: [{ field: "update.0.quantity",
+ * message }]` and keeps `message` as bare sentences; a pipe without that factory prefixes each
+ * sentence with the path, so both are read.
+ */
 function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
   if (!isAxiosError(error) || error.response?.status !== 400) return [];
-  const raw = (error.response.data as { message?: unknown } | undefined)
-    ?.message;
-  const messages = Array.isArray(raw) ? raw : [];
-  const keys: string[] = [];
-  for (const message of messages) {
-    const match = /^(update|create)\.(\d+)\.(quantity|note)/.exec(
-      String(message),
-    );
-    if (!match) continue;
-    const group =
-      match[1] === "update" ? payload.updateKeys : payload.createKeys;
-    const [quantityKey, noteKey] = group[Number(match[2])] ?? [];
-    const key = match[3] === "quantity" ? quantityKey : noteKey;
-    if (key) keys.push(key);
+  const data = error.response.data as
+    { message?: unknown; errors?: unknown } | undefined;
+  const paths: string[] = [];
+  if (Array.isArray(data?.errors)) {
+    for (const entry of data.errors as Array<{ field?: unknown }>) {
+      if (typeof entry?.field === "string") paths.push(entry.field);
+    }
   }
-  return keys;
+  if (Array.isArray(data?.message)) paths.push(...data.message.map(String));
+
+  const keys = new Set<string>();
+  for (const path of paths) {
+    const match = /^(update|create|panels)\.(\d+)\.(quantity|note)/.exec(path);
+    if (!match) continue;
+    const index = Number(match[2]);
+    let key: string | undefined;
+    if (match[1] === "panels") {
+      key = payload.panelKeys[index];
+    } else {
+      const group =
+        match[1] === "update" ? payload.updateKeys : payload.createKeys;
+      const [quantityKey, noteKey] = group[index] ?? [];
+      key = match[3] === "quantity" ? quantityKey : noteKey;
+    }
+    if (key) keys.add(key);
+  }
+  return [...keys];
 }
 
 interface BomSaveBarProps {
@@ -147,6 +200,9 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
   const qc = useQueryClient();
   const [conflict, setConflict] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  // A save over the server's limit is not sent; a refusal that names no cell is told in words.
+  const [tooMany, setTooMany] = useState(false);
+  const [refused, setRefused] = useState(false);
   const { drafts, dirty, edits, canUndo, canRedo, undo, redo } = editor;
   const saving = edits.saveBomLines.isPending;
   // The pending flag lags one render behind a fast second click; the ref closes that gap.
@@ -186,6 +242,8 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
     const payload = toBulkPayload(drafts, revision);
     setConflict(false);
     setInvalid(false);
+    setTooMany(false);
+    setRefused(false);
     if (payload.invalidKeys.length > 0) {
       editor.setFailedKeys(new Set(payload.invalidKeys));
       setInvalid(true);
@@ -194,9 +252,18 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
     const sent = Object.fromEntries(
       Object.entries(drafts).filter(([key]) => isGridKey(key)),
     );
-    if (payload.dto.update.length + payload.dto.create.length === 0) {
+    const changes =
+      payload.dto.update.length +
+      payload.dto.create.length +
+      payload.dto.delete.length +
+      payload.dto.panels.length;
+    if (changes === 0) {
       // Every entry equals what is stored: there is nothing to send.
       editor.resetDrafts(sent, isGridKey);
+      return;
+    }
+    if (changes > BULK_SAVE_MAX_CHANGES) {
+      setTooMany(true);
       return;
     }
     sending.current = true;
@@ -209,10 +276,15 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
         editor.resetDrafts(sent, isGridKey);
       },
       onError: (error) => {
-        if (isAxiosError(error) && error.response?.status === 409) {
-          setConflict(true);
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        if (status === 409) setConflict(true);
+        const cells = refusedKeys(error, payload);
+        editor.setFailedKeys(new Set(cells));
+        // A 400 or 404 that names no cell (a bad list, a line or panel that is gone) has none
+        // to mark, so it is told here and the draft stays.
+        if ((status === 400 || status === 404) && cells.length === 0) {
+          setRefused(true);
         }
-        editor.setFailedKeys(new Set(refusedKeys(error, payload)));
       },
     });
   };
@@ -269,6 +341,16 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
       {invalid ? (
         <p role="alert" className="text-sm text-danger-text">
           {t("invalid")}
+        </p>
+      ) : null}
+      {tooMany ? (
+        <p role="alert" className="text-sm text-danger-text">
+          {t("tooMany", { max: BULK_SAVE_MAX_CHANGES })}
+        </p>
+      ) : null}
+      {refused ? (
+        <p role="alert" className="text-sm text-danger-text">
+          {t("refused")}
         </p>
       ) : null}
       {conflict ? (

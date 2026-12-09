@@ -375,6 +375,8 @@ describe("an estimate that is not being priced", () => {
       baseUpdatedAt: "2027-01-05T02:00:00.000Z",
       update: [{ id: 11, panelId: 1, quantity: 5 }],
       create: [],
+      delete: [],
+      panels: [],
     });
   });
 

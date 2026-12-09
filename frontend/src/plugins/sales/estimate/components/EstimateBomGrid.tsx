@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/kernel/core/auth/AuthContext";
-import { ConfirmDialog } from "@/kernel/core/components/ui/ConfirmDialog";
 import { Icon } from "@/kernel/core/components/ui/Icon";
 import { LINE_TABLE_SCROLL_CLASS } from "@/kernel/core/components/ui/line-table-styles";
 import { NumberInput } from "@/kernel/core/components/ui/NumberInput";
@@ -38,6 +37,7 @@ import {
   type CellColorsDto,
 } from "@plugins/sales/estimate/utils/cell-colors";
 import {
+  deleteKey,
   draftKey,
   newLineIds,
   type DraftField,
@@ -154,8 +154,9 @@ export function requiredByItem(
       drafts[`panel:${panel.id}:quantity`] ?? panel.quantity,
     );
     for (const line of panel.bomLines) {
-      // A free-hand line has no catalog item, so there is no stock to compare it with.
-      if (line.itemId === null) continue;
+      // A free-hand line has no catalog item, so there is no stock to compare it with, and a
+      // line marked for deletion needs nothing.
+      if (line.itemId === null || drafts[deleteKey(line.id)] === "1") continue;
       const need = toDecimal(
         drafts[`bom:${line.id}:quantity`] ?? line.quantity,
       ).mul(panelQuantity);
@@ -211,8 +212,14 @@ export function hasUnsavedEdit(drafts: Drafts, row: GridRow): boolean {
   return (
     !row.isNew &&
     (`bom:${row.line.id}:quantity` in drafts ||
-      `bom:${row.line.id}:note` in drafts)
+      `bom:${row.line.id}:note` in drafts ||
+      deleteKey(row.line.id) in drafts)
   );
+}
+
+/** A saved line marked for deletion: it stays on screen, struck through, until Save. */
+export function isDeletedRow(drafts: Drafts, row: GridRow): boolean {
+  return !row.isNew && drafts[deleteKey(row.line.id)] === "1";
 }
 
 /** Every catalog item of the revision, saved or typed in: one stock read covers all panels. */
@@ -258,19 +265,15 @@ export function EstimateBomGrid({
   onFiltersChange,
 }: EstimateBomGridProps) {
   const t = useTranslations("estimate");
-  const tCommon = useTranslations("common");
   const { can, user } = useAuth();
   const { widths, setWidth, resetWidth } = useColumnWidths(user?.id);
   // The drag in progress, so leaving the page mid-drag does not leave its listeners behind.
   const stopResizing = useRef<(() => void) | null>(null);
   useEffect(() => () => stopResizing.current?.(), []);
   const { drafts, setDraft, commit, edits, dirty, failedKeys } = editor;
-  // Deleting, verifying and adding by dialog refetch the revision under the unsaved drafts.
+  // Verifying and adding by dialog refetch the revision under the unsaved drafts.
   const lockedByDraft = dirty;
   const lockedTitle = lockedByDraft ? t("bom.lockedByDraft") : undefined;
-  const [lineToRemove, setLineToRemove] = useState<EstimateBomLine | null>(
-    null,
-  );
   const [selection, setSelection] = useState<CellSelection | null>(null);
   const [pasteReport, setPasteReport] = useState<{
     skippedRows: number;
@@ -354,6 +357,8 @@ export function EstimateBomGrid({
     row: Math.min(Math.max(row, 0), rows.length - 1),
     col: Math.min(Math.max(col, 0), GRID_COLUMNS.length - 1),
   });
+  const isDeletedAt = (row: number) =>
+    rows[row] !== undefined && isDeletedRow(drafts, rows[row]);
   /** The draft entry behind an editable cell: a quantity or a note of a saved or new line. */
   const fieldAt = (row: number, col: number): DraftField => ({
     kind: rows[row].isNew ? "new" : "bom",
@@ -425,6 +430,7 @@ export function EstimateBomGrid({
     const entries: Record<string, string> = {};
     const refused = new Set<string>();
     for (let row = top; row <= bottom; row += 1) {
+      if (isDeletedAt(row)) continue;
       const entry = entryFor(source.col, text, true);
       if (entry === null) refused.add(`${row}:${source.col}`);
       else entries[draftKey(fieldAt(row, source.col))] = entry;
@@ -469,6 +475,8 @@ export function EstimateBomGrid({
     const refused = new Set<string>();
     let skippedIdentity = 0;
     const put = (row: number, col: number, cell: string) => {
+      // A line marked for deletion keeps its place in the block but takes nothing.
+      if (isDeletedAt(row)) return;
       if (isIdentityCol(col)) {
         skippedIdentity += 1;
         return;
@@ -756,13 +764,30 @@ export function EstimateBomGrid({
   };
 
   /**
-   * The one way to ask to delete a line, for its button and for the menu. A draft locks it, since
-   * the delete refetches the revision under the draft, and a line not saved yet has nothing on
-   * the server to delete.
+   * The one way to delete lines, for the row button and for the menu: saved lines are marked for
+   * deletion and lines not saved yet leave the draft, as one undo step. Nothing reaches the
+   * server until Save, so there is no confirmation and no lock.
    */
-  const requestRemove = (target: GridRow) => {
-    if (dirty || target.isNew) return;
-    setLineToRemove(target.line);
+  const requestRemove = (targets: readonly GridRow[]) => {
+    const marks: Record<string, string> = {};
+    const gone: string[] = [];
+    for (const row of targets) {
+      if (row.isNew) {
+        gone.push(
+          ...Object.keys(drafts).filter((key) =>
+            key.startsWith(`new:${row.line.id}:`),
+          ),
+        );
+      } else if (!isDeletedRow(drafts, row)) {
+        marks[deleteKey(row.line.id)] = "1";
+      }
+    }
+    if (gone.length === 0 && Object.keys(marks).length === 0) return;
+    editor.removeDrafts(gone, marks);
+    // The rows under the selection and the marks have moved or gone.
+    setSelection(null);
+    setBadCells(new Set());
+    setPasteReport(null);
   };
 
   /** Fills each selected Quantity and Note column down from its top cell, as one undo step. */
@@ -780,6 +805,7 @@ export function EstimateBomGrid({
       }
       const text = valueAt(top, col);
       for (let row = top + 1; row <= bottom; row += 1) {
+        if (isDeletedAt(row)) continue;
         const entry = entryFor(col, text, true);
         if (entry === null) refused.add(`${row}:${col}`);
         else entries[draftKey(fieldAt(row, col))] = entry;
@@ -821,6 +847,8 @@ export function EstimateBomGrid({
     const changes: CellColorsDto["changes"] = [];
     let unsaved = 0;
     for (let row = top; row <= bottom; row += 1) {
+      // A line about to go is not worth coloring.
+      if (isDeletedAt(row)) continue;
       for (let col = left; col <= right; col += 1) {
         if (rows[row].isNew) unsaved += 1;
         else {
@@ -849,9 +877,8 @@ export function EstimateBomGrid({
   };
 
   /** The entries of the context menu for the cell at `row`; each refusal is worked out now. */
-  const menuSections = (row: number) => {
+  const menuSections = () => {
     const range = selection ? bounds(selection) : null;
-    const target = rows[row];
     const hasSavedRow =
       range !== null &&
       rows.slice(range.top, range.bottom + 1).some((entry) => !entry.isNew);
@@ -862,9 +889,6 @@ export function EstimateBomGrid({
     } else if (range.right < QUANTITY_COL) {
       fillRefusal = t("bom.menu.fillIdentity");
     }
-    let deleteRefusal: string | undefined;
-    if (dirty) deleteRefusal = t("bom.lockedByDraft");
-    else if (target?.isNew) deleteRefusal = t("bom.menu.unsavedRow");
     return [
       {
         key: "edit",
@@ -916,10 +940,8 @@ export function EstimateBomGrid({
           {
             key: "delete",
             label: t("bom.menu.delete"),
-            disabled: deleteRefusal !== undefined,
-            reason: deleteRefusal,
             onSelect: () => {
-              if (target) requestRemove(target);
+              if (range) requestRemove(rows.slice(range.top, range.bottom + 1));
             },
           },
         ],
@@ -1161,14 +1183,23 @@ export function EstimateBomGrid({
                 const note = drafts[draftKey(noteField)] ?? line.note ?? "";
 
                 const aiPending = line.isAiGenerated && !line.isVerified;
+                const deleted = isDeletedRow(drafts, rows[rowIndex]);
                 // A free-hand line has no code, so its name stands in where the code names it.
                 const lineName = line.itemCode || line.itemName;
 
                 return (
                   <tr
                     key={isNew ? `new-${line.id}` : line.id}
-                    className={aiPending ? "bg-warning-bg" : undefined}
+                    className={
+                      [
+                        aiPending ? "bg-warning-bg" : "",
+                        deleted ? "line-through opacity-60" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
                     data-ai-unverified={aiPending ? "true" : undefined}
+                    data-deleted={deleted ? "true" : undefined}
                   >
                     <td
                       className={identityClass(rowIndex, 0, "font-mono")}
@@ -1186,6 +1217,11 @@ export function EstimateBomGrid({
                       {isNew ? (
                         <span className={`${NEW_BADGE} ml-2`}>
                           {t("bom.newLine")}
+                        </span>
+                      ) : null}
+                      {deleted ? (
+                        <span className={`${NEW_BADGE} ml-2`}>
+                          {t("bom.deleted")}
                         </span>
                       ) : null}
                       {line.itemId === null && !isNew ? (
@@ -1258,6 +1294,7 @@ export function EstimateBomGrid({
                             undefined
                           }
                           value={quantity}
+                          readOnly={deleted}
                           decimalScale={BOM_QUANTITY_DECIMALS}
                           allowNegative={false}
                           {...cellProps({ row: rowIndex, col: QUANTITY_COL })}
@@ -1292,6 +1329,7 @@ export function EstimateBomGrid({
                               })}
                               className="w-32 text-right"
                               value={unitCost}
+                              readOnly={deleted}
                               decimalScale={MONEY_DECIMALS}
                               allowNegative={false}
                               max={ESTIMATE_UNIT_COST_MAX}
@@ -1330,6 +1368,7 @@ export function EstimateBomGrid({
                             undefined
                           }
                           value={note}
+                          readOnly={deleted}
                           maxLength={ESTIMATE_NOTE_MAX}
                           {...cellProps({ row: rowIndex, col: NOTE_COL })}
                           onChange={(event) => {
@@ -1341,7 +1380,18 @@ export function EstimateBomGrid({
                         line.note || t("emptyValue")
                       )}
                     </td>
-                    {editable && isNew ? <td className={CELL} /> : null}
+                    {editable && isNew ? (
+                      <td className={CELL}>
+                        <button
+                          type="button"
+                          className="cursor-pointer text-danger-text"
+                          aria-label={t("bom.removeLine", { code: lineName })}
+                          onClick={() => requestRemove([{ line, isNew }])}
+                        >
+                          <Icon name="trash" size={16} />
+                        </button>
+                      </td>
+                    ) : null}
                     {editable && !isNew ? (
                       <td className={CELL}>
                         <div className="flex items-center gap-2">
@@ -1355,6 +1405,7 @@ export function EstimateBomGrid({
                               title={lockedTitle ?? t("review.verify")}
                               disabled={
                                 lockedByDraft ||
+                                deleted ||
                                 (edits.verifyBomLine.isPending &&
                                   edits.verifyBomLine.variables === line.id)
                               }
@@ -1371,9 +1422,8 @@ export function EstimateBomGrid({
                             aria-label={t("bom.removeLine", {
                               code: lineName,
                             })}
-                            title={lockedTitle}
-                            disabled={lockedByDraft}
-                            onClick={() => requestRemove({ line, isNew })}
+                            disabled={deleted}
+                            onClick={() => requestRemove([{ line, isNew }])}
                           >
                             <Icon name="trash" size={16} />
                           </button>
@@ -1438,28 +1488,9 @@ export function EstimateBomGrid({
           y={menu.y}
           label={t("bom.menu.label")}
           onClose={closeMenu}
-          sections={menuSections(menu.row)}
+          sections={menuSections()}
         />
       ) : null}
-      <ConfirmDialog
-        open={lineToRemove !== null}
-        title={t("bom.removeTitle")}
-        description={t("bom.removeDescription", {
-          code: lineToRemove
-            ? lineToRemove.itemCode || lineToRemove.itemName
-            : "",
-        })}
-        confirmLabel={tCommon("delete")}
-        cancelLabel={tCommon("cancel")}
-        pending={edits.deleteBomLine.isPending}
-        onCancel={() => setLineToRemove(null)}
-        onConfirm={() => {
-          if (!lineToRemove) return;
-          edits.deleteBomLine.mutate(lineToRemove.id, {
-            onSettled: () => setLineToRemove(null),
-          });
-        }}
-      />
     </>
   );
 }

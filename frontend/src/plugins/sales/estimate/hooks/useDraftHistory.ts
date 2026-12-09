@@ -35,6 +35,34 @@ function push(history: History, next: Drafts): History {
   };
 }
 
+/** `drafts` without the `keys`. */
+function without(drafts: Drafts, keys: ReadonlySet<string>): Drafts {
+  return Object.fromEntries(
+    Object.entries(drafts).filter(([key]) => !keys.has(key)),
+  );
+}
+
+/**
+ * The states of an undo or redo chain after keys were dropped from all of them: a state that now
+ * equals the one next to it would be a step that changes nothing, so it goes. `from` is the state
+ * the chain starts beside (the present).
+ */
+function compact(
+  chain: Drafts[],
+  from: Drafts,
+  nearestFirst: boolean,
+): Drafts[] {
+  const ordered = nearestFirst ? chain : [...chain].reverse();
+  const kept: Drafts[] = [];
+  let previous = from;
+  for (const state of ordered) {
+    if (sameDrafts(state, previous)) continue;
+    kept.push(state);
+    previous = state;
+  }
+  return nearestFirst ? kept : kept.reverse();
+}
+
 /**
  * The unsaved entries of the grid with an undo/redo trail. `setMany` is one step however many
  * cells it fills, so one Ctrl+Z reverts a whole paste. `discard` and `reset` are not steps:
@@ -68,6 +96,20 @@ export function useDraftHistory() {
       return { ...push(current, next), lastKey: key };
     });
   }, []);
+
+  /**
+   * Removes several entries, and sets `entries`, as one undo step (the deletion of lines: new
+   * ones leave the draft, saved ones are marked).
+   */
+  const removeMany = useCallback(
+    (keys: readonly string[], entries: Drafts = {}) => {
+      const gone = new Set(keys);
+      setHistory((current) =>
+        push(current, { ...without(current.present, gone), ...entries }),
+      );
+    },
+    [],
+  );
 
   /**
    * Removes an entry from the present and from every undo/redo state, without a history step:
@@ -110,22 +152,48 @@ export function useDraftHistory() {
   }, []);
 
   /**
-   * Clears the drafts after a save of `sent`, but only when nothing changed since it was sent:
-   * entries typed while the request was in flight must survive. `owns` limits the check and the
-   * clearing to the keys that save carried; other entries (a panel quantity with its own
-   * request in flight) neither block the reset nor get wiped by it.
+   * Clears what a save of `sent` stored: each key of `sent` that `owns` and that still holds the
+   * value it was sent with. What was typed while the request was in flight (a new key, or a sent
+   * key that changed) stays, so the next save carries it; all-or-nothing would leave the sent
+   * keys behind and make the next save create the same lines again. `owns` limits the clearing
+   * to the keys that save carried.
    */
   const reset = useCallback(
     (sent: Drafts, owns: (key: string) => boolean = () => true) => {
       setHistory((current) => {
-        const mine = Object.fromEntries(
-          Object.entries(current.present).filter(([key]) => owns(key)),
+        const saved = new Set(
+          Object.keys(sent).filter(
+            (key) =>
+              owns(key) &&
+              key in current.present &&
+              current.present[key] === sent[key],
+          ),
         );
-        if (!sameDrafts(mine, sent)) return current;
-        const rest = Object.fromEntries(
-          Object.entries(current.present).filter(([key]) => !owns(key)),
-        );
-        return { past: [], present: rest, future: [] };
+        // A line the save created: whatever is left of its `new:<id>:*` keys has nowhere to go.
+        for (const key of [...saved]) {
+          const created = /^new:(-\d+):panelId$/.exec(key);
+          if (!created) continue;
+          for (const other of Object.keys(current.present)) {
+            if (other.startsWith(`new:${created[1]}:`)) saved.add(other);
+          }
+        }
+        if (saved.size === 0) return current;
+        const rest = without(current.present, saved);
+        if (Object.keys(rest).length === 0) return EMPTY;
+        // Undo must not walk back to a state that still holds what was saved.
+        return {
+          past: compact(
+            current.past.map((state) => without(state, saved)),
+            rest,
+            false,
+          ),
+          present: rest,
+          future: compact(
+            current.future.map((state) => without(state, saved)),
+            rest,
+            true,
+          ),
+        };
       });
     },
     [],
@@ -138,6 +206,7 @@ export function useDraftHistory() {
     canRedo: history.future.length > 0,
     set,
     setMany,
+    removeMany,
     discard,
     undo,
     redo,

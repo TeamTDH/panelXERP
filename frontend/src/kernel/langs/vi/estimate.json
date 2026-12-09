@@ -95,14 +95,13 @@
     "quantityOf": "Số lượng {code}",
     "unitCostOf": "Đơn giá {code}",
     "noteOf": "Ghi chú {code}",
-    "removeTitle": "Xoá vật tư",
-    "removeDescription": "Xoá dòng vật tư {code} khỏi tủ?",
     "removeLine": "Xoá dòng {code}",
     "onHand": "Tồn kho",
     "available": "Khả dụng",
     "short": "Thiếu",
     "stockLoading": "Đang tải tồn kho",
     "newLine": "Mới",
+    "deleted": "Sẽ xoá khi Lưu",
     "notInCatalog": "Chưa có trong catalog",
     "addFreeLine": "Thêm vật tư ngoài catalog",
     "flat": {
@@ -119,8 +118,7 @@
       "color": "Tô màu",
       "delete": "Xoá dòng",
       "fillNeedsRows": "Chọn từ hai dòng trở lên để điền xuống.",
-      "fillIdentity": "Chọn ô Số lượng hoặc Ghi chú để điền xuống.",
-      "unsavedRow": "Dòng chưa lưu: hãy hoàn tác thay vì xoá."
+      "fillIdentity": "Chọn ô Số lượng hoặc Ghi chú để điền xuống."
     },
     "color": {
       "label": "Tô màu ô đã chọn",
@@ -250,6 +248,8 @@
     "redo": "Làm lại",
     "conflict": "Dự toán đã được người khác thay đổi. Tải lại sẽ bỏ các thay đổi chưa lưu của bạn.",
     "reload": "Tải lại",
-    "invalid": "Có ô chưa hợp lệ, hãy sửa trước khi lưu."
+    "invalid": "Có ô chưa hợp lệ, hãy sửa trước khi lưu.",
+    "tooMany": "Chỉ lưu được tối đa {max} thay đổi mỗi lần: hãy bỏ bớt hoặc lưu từng đợt.",
+    "refused": "Máy chủ từ chối lần lưu này (có dòng hoặc tủ không còn trong bản, hoặc dữ liệu không hợp lệ). Hãy tải lại bản dự toán và thử lại."
   }
 }

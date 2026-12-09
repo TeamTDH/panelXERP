@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { panelFigures } from "@plugins/sales/estimate/utils/estimate-drafts";
 import {
   bomLineAmount,
   computePanelTotals,
@@ -62,5 +63,27 @@ describe("estimate display totals", () => {
       unitCost: 150,
       total: 450,
     });
+  });
+});
+
+describe("a line marked for deletion", () => {
+  const panel = {
+    id: 1,
+    quantity: 2,
+    bomLines: [
+      { id: 10, quantity: 1, unitCost: 1000 },
+      { id: 11, quantity: 3, unitCost: 500 },
+    ],
+    costLines: [],
+  } as never;
+
+  it("does not count towards the panel or the revision total", () => {
+    const figures = panelFigures(panel, { "del:11": "1" });
+    const kept = computePanelTotals(figures);
+
+    // One unit of the 1000 line per panel, two panels.
+    expect(kept.unitCost).toBe(1000);
+    expect(kept.total).toBe(2000);
+    expect(computeRevisionTotal([figures])).toBe(2000);
   });
 });

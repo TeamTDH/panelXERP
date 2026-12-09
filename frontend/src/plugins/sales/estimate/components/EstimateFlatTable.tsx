@@ -35,6 +35,7 @@ import {
 import {
   gridRows,
   hasUnsavedEdit,
+  isDeletedRow,
   requiredByItem,
   revisionItemIds,
   shortageOf,
@@ -203,7 +204,15 @@ export function EstimateFlatTable({
                   : undefined;
               const short = shortCell(row);
               return (
-                <tr key={`${panel.id}-${isNew ? "new-" : ""}${line.id}`}>
+                <tr
+                  key={`${panel.id}-${isNew ? "new-" : ""}${line.id}`}
+                  className={
+                    isDeletedRow(drafts, row)
+                      ? "line-through opacity-60"
+                      : undefined
+                  }
+                  data-deleted={isDeletedRow(drafts, row) ? "true" : undefined}
+                >
                   <td className={CELL} data-testid={`flat-panel-${line.id}`}>
                     {panel.tag}
                   </td>

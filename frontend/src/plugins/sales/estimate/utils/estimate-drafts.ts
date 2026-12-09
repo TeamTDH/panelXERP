@@ -30,6 +30,22 @@ export function draftKey(field: DraftField): string {
   return `${field.kind}:${field.id}:${field.field}`;
 }
 
+/** The draft key that marks a saved line for deletion: the line goes when the grid saves. */
+export function deleteKey(lineId: number): string {
+  return `del:${lineId}`;
+}
+
+/** The ids of the saved lines marked for deletion. */
+export function deletedLineIds(drafts: Drafts): number[] {
+  return Object.keys(drafts)
+    .map((key) => /^del:(\d+)$/.exec(key))
+    .filter(
+      (match): match is RegExpExecArray =>
+        match !== null && drafts[match[0]] === "1",
+    )
+    .map((match) => Number(match[1]));
+}
+
 /** The temporary ids of the unsaved new lines of `panelId`, in the order they were created. */
 export function newLineIds(drafts: Drafts, panelId: number): number[] {
   return Object.keys(drafts)
@@ -50,10 +66,13 @@ export function panelFigures(
   return {
     quantity: drafts[`panel:${panel.id}:quantity`] ?? panel.quantity,
     bomLines: [
-      ...panel.bomLines.map((line) => ({
-        quantity: drafts[`bom:${line.id}:quantity`] ?? line.quantity,
-        unitCost: drafts[`bom:${line.id}:unitCost`] ?? line.unitCost ?? 0,
-      })),
+      // A line marked for deletion is about to go, so it no longer counts.
+      ...panel.bomLines
+        .filter((line) => drafts[deleteKey(line.id)] !== "1")
+        .map((line) => ({
+          quantity: drafts[`bom:${line.id}:quantity`] ?? line.quantity,
+          unitCost: drafts[`bom:${line.id}:unitCost`] ?? line.unitCost ?? 0,
+        })),
       // New lines count towards the totals before they are saved.
       ...newLineIds(drafts, panel.id).map((id) => ({
         quantity: drafts[`new:${id}:quantity`] ?? 0,

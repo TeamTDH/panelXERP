@@ -169,13 +169,16 @@ export interface NotInCatalogLine {
 export interface BulkBomLinesDto {
   /** The revision's `updatedAt` the draft was made from; a newer one answers 409. */
   baseUpdatedAt: string;
-  update: Array<{
+  /** Every list is optional: a save may carry only deletions or only panel quantities. */
+  panels?: Array<{ id: number; quantity: number }>;
+  delete?: number[];
+  update?: Array<{
     id: number;
     panelId: number;
     quantity?: number;
     note?: string | null;
   }>;
-  create: Array<
+  create?: Array<
     {
       panelId: number;
       quantity: number;
