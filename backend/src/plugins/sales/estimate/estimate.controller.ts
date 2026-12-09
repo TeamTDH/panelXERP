@@ -287,7 +287,7 @@ export class EstimateController {
   @ApiOperation({
     summary: 'Save the BOM draft of every panel in one transaction',
     description:
-      'Changes saved lines (quantity, note) and adds new ones; all or nothing, at most 200 changes. `baseUpdatedAt` must be the revision `updatedAt` the client edited from.',
+      'Changes saved lines (quantity, note), adds new ones, deletes lines and sets panel quantities; all or nothing, 1 to 200 changes in all. `baseUpdatedAt` must be the revision `updatedAt` the client edited from.',
   })
   @ApiParam({ name: 'id', type: Number })
   @ApiBody({ type: BulkBomLinesDto })

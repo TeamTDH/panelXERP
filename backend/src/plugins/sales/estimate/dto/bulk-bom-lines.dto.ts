@@ -1,14 +1,17 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
   IsDate,
   IsInt,
+  IsOptional,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
 
+import { MAX_PANEL_QUANTITY } from '@plugins/sales/estimate/constants/estimate.constant';
 import {
   CreateBomLineDto,
   UpdateBomLineDto,
@@ -39,7 +42,29 @@ export class BulkCreateBomLineDto extends CreateBomLineDto {
   panelId: number;
 }
 
-/** The draft of a whole revision, saved in one go. */
+/** A new quantity of a saved panel, under the same rules as editing the panel alone. */
+export class BulkPanelQuantityDto {
+  @ApiProperty({ description: 'The saved panel' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id: number;
+
+  @ApiProperty({ description: 'How many of the panel the estimate counts' })
+  @Type(() => Number)
+  // The pipe reports the path of a rejected entry (`panels.0.quantity`) in `errors[].field`,
+  // which is how the client finds the cell the server refused.
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PANEL_QUANTITY)
+  quantity: number;
+}
+
+/**
+ * The draft of a whole revision, saved in one go. All four lists are optional, so a save may carry
+ * only deletions or only panel quantities; `update + create + delete + panels` together are 1 to
+ * `MAX_BULK_BOM_CHANGES`.
+ */
 export class BulkBomLinesDto {
   @ApiProperty({
     description:
@@ -49,17 +74,39 @@ export class BulkBomLinesDto {
   @IsDate({ message: 'baseUpdatedAt must be the revision updatedAt.' })
   baseUpdatedAt: Date;
 
-  @ApiProperty({ type: [BulkUpdateBomLineDto] })
+  @ApiPropertyOptional({ type: [BulkUpdateBomLineDto] })
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_BULK_BOM_CHANGES)
   @ValidateNested({ each: true })
   @Type(() => BulkUpdateBomLineDto)
-  update: BulkUpdateBomLineDto[];
+  update?: BulkUpdateBomLineDto[] = [];
 
-  @ApiProperty({ type: [BulkCreateBomLineDto] })
+  @ApiPropertyOptional({ type: [BulkCreateBomLineDto] })
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_BULK_BOM_CHANGES)
   @ValidateNested({ each: true })
   @Type(() => BulkCreateBomLineDto)
-  create: BulkCreateBomLineDto[];
+  create?: BulkCreateBomLineDto[] = [];
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description: 'Ids of the saved lines to delete',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_BULK_BOM_CHANGES)
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  delete?: number[] = [];
+
+  @ApiPropertyOptional({ type: [BulkPanelQuantityDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_BULK_BOM_CHANGES)
+  @ValidateNested({ each: true })
+  @Type(() => BulkPanelQuantityDto)
+  panels?: BulkPanelQuantityDto[] = [];
 }

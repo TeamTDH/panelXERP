@@ -49,7 +49,9 @@ async function draftWithTwoPanels(fixture: EstimateFixture) {
 
 const batch = (
   baseUpdatedAt: Date,
-  parts: Partial<Pick<BulkBomLinesDto, 'update' | 'create'>>,
+  parts: Partial<
+    Pick<BulkBomLinesDto, 'update' | 'create' | 'delete' | 'panels'>
+  >,
 ): BulkBomLinesDto => ({ baseUpdatedAt, update: [], create: [], ...parts });
 
 describe('EstimateEditService.bulkSaveBomLines', () => {
@@ -274,5 +276,209 @@ describe('EstimateEditService.bulkSaveBomLines', () => {
     expect(view.updatedAt.getTime()).toBeGreaterThan(
       draft.baseUpdatedAt.getTime(),
     );
+  });
+
+  describe('deletions and panel quantities', () => {
+    const lineRows = () => fixture.bomLines.rows.map((row) => row.id);
+
+    it('deletes lines and changes a panel quantity in one transaction and one recalculation', async () => {
+      const recalculate = jest.spyOn(revisionUtil, 'recalculateRevision');
+      // The spy of an earlier case keeps its calls: count from here.
+      recalculate.mockClear();
+      fixture.dataSource.transaction.mockClear();
+
+      const view = await save(
+        batch(draft.baseUpdatedAt, {
+          update: [
+            { id: draft.lineIds[1], panelId: draft.panelIds[1], quantity: 5 },
+          ],
+          delete: [draft.lineIds[0]],
+          panels: [{ id: draft.panelIds[1], quantity: 3 }],
+        }),
+      );
+
+      expect(lineRows()).toEqual([draft.lineIds[1]]);
+      // Panel 1 lost its only line; panel 2 is 5 × 1000 for each of 3 panels. The view of an
+      // engineer carries no money, so the totals are read from the stored panels.
+      expect(view.panels[0].bomLines).toEqual([]);
+      expect(view.panels[1].quantity).toBe(3);
+      expect(fixture.panels.rows.map((row) => row.total)).toEqual([0, 15000]);
+      expect(recalculate).toHaveBeenCalledTimes(1);
+      expect(fixture.dataSource.transaction).toHaveBeenCalledTimes(1);
+      recalculate.mockRestore();
+    });
+
+    it('works with only deletions, or only panel quantities', async () => {
+      const first = await save(
+        batch(draft.baseUpdatedAt, { delete: [draft.lineIds[0]] }),
+      );
+      expect(lineRows()).toEqual([draft.lineIds[1]]);
+
+      await save(
+        batch(first.updatedAt, {
+          panels: [{ id: draft.panelIds[0], quantity: 4 }],
+        }),
+      );
+      expect(fixture.panels.rows[0].quantity).toBe(4);
+    });
+
+    it('lowers the unverified AI count when an unverified AI line goes', async () => {
+      fixture.bomLines.rows[0].isAiGenerated = true;
+      fixture.bomLines.rows[0].isVerified = false;
+
+      const view = await save(
+        batch(draft.baseUpdatedAt, { delete: [draft.lineIds[0]] }),
+      );
+
+      expect(view.unverifiedAiCount).toBe(0);
+    });
+
+    it('lets a deletion and a new line share a panel', async () => {
+      await save(
+        batch(draft.baseUpdatedAt, {
+          delete: [draft.lineIds[0]],
+          create: [
+            { panelId: draft.panelIds[0], itemId: draft.itemId, quantity: 7 },
+          ],
+        }),
+      );
+
+      const inPanel = fixture.bomLines.rows.filter(
+        (row) => row.panelId === draft.panelIds[0],
+      );
+      expect(inPanel.map((row) => row.quantity)).toEqual([7]);
+      expect(lineRows()).not.toContain(draft.lineIds[0]);
+    });
+
+    it('bumps updatedAt even when a panel quantity stays as it was', async () => {
+      const view = await save(
+        batch(draft.baseUpdatedAt, {
+          panels: [{ id: draft.panelIds[0], quantity: 1 }],
+        }),
+      );
+
+      expect(view.updatedAt.getTime()).toBeGreaterThan(
+        draft.baseUpdatedAt.getTime(),
+      );
+    });
+
+    it.each([
+      [
+        'the same line deleted twice',
+        (d: typeof draft) => ({ delete: [d.lineIds[0], d.lineIds[0]] }),
+      ],
+      [
+        'a line both changed and deleted',
+        (d: typeof draft) => ({
+          update: [{ id: d.lineIds[0], panelId: d.panelIds[0], quantity: 2 }],
+          delete: [d.lineIds[0]],
+        }),
+      ],
+      [
+        'the same panel twice',
+        (d: typeof draft) => ({
+          panels: [
+            { id: d.panelIds[0], quantity: 2 },
+            { id: d.panelIds[0], quantity: 3 },
+          ],
+        }),
+      ],
+    ])('refuses %s and changes nothing', async (_label, build) => {
+      const before = stored();
+      const quantities = fixture.panels.rows.map((row) => row.quantity);
+
+      await expect(
+        save(batch(draft.baseUpdatedAt, build(draft))),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(stored()).toEqual(before);
+      expect(fixture.panels.rows.map((row) => row.quantity)).toEqual(
+        quantities,
+      );
+    });
+
+    it('refuses a line or a panel that is not in the revision', async () => {
+      const other = await draftWithTwoPanels(fixture);
+      const before = stored();
+
+      await expect(
+        save(batch(draft.baseUpdatedAt, { delete: [other.lineIds[0]] })),
+      ).rejects.toThrow('Line not found');
+      await expect(
+        save(
+          batch(draft.baseUpdatedAt, {
+            panels: [{ id: other.panelIds[0], quantity: 2 }],
+          }),
+        ),
+      ).rejects.toThrow('Panel not found');
+
+      expect(stored().slice(0, before.length)).toEqual(before);
+    });
+
+    it('counts every kind of change towards the 200 limit', async () => {
+      const update = Array.from({ length: 100 }, (_, n) => ({
+        id: n + 1,
+        panelId: draft.panelIds[0],
+        quantity: 1,
+      }));
+      const remove = Array.from({ length: 101 }, (_, n) => n + 500);
+
+      await expect(
+        save(batch(draft.baseUpdatedAt, { update, delete: remove })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('puts every line back when a later part of the save fails', async () => {
+      const before = stored();
+      const quantities = fixture.panels.rows.map((row) => row.quantity);
+
+      await expect(
+        save(
+          batch(draft.baseUpdatedAt, {
+            delete: [draft.lineIds[0]],
+            panels: [{ id: draft.panelIds[1], quantity: 6 }],
+            // The new line fails after the deletion and the panel change were applied.
+            create: [{ panelId: 9999, itemId: draft.itemId, quantity: 1 }],
+          }),
+        ),
+      ).rejects.toThrow('Panel not found');
+
+      expect(stored()).toEqual(before);
+      expect(fixture.panels.rows.map((row) => row.quantity)).toEqual(
+        quantities,
+      );
+    });
+
+    it('answers 409 and deletes nothing from a stale base or a submitted revision', async () => {
+      await save(
+        batch(draft.baseUpdatedAt, {
+          update: [
+            { id: draft.lineIds[0], panelId: draft.panelIds[0], quantity: 4 },
+          ],
+        }),
+      );
+      const before = stored();
+
+      await expect(
+        save(batch(draft.baseUpdatedAt, { delete: [draft.lineIds[1]] })),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      await fixture.service.submit(draft.estimateId, ENGINEER_A);
+      const reread = await fixture.service.findOne(
+        draft.estimateId,
+        ENGINEER_A,
+      );
+      await expect(
+        save(
+          batch(reread.current.updatedAt, {
+            delete: [draft.lineIds[1]],
+            panels: [{ id: draft.panelIds[0], quantity: 9 }],
+          }),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(stored()).toEqual(before);
+      expect(fixture.panels.rows[0].quantity).toBe(1);
+    });
   });
 });

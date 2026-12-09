@@ -167,33 +167,49 @@ export class EstimateEditService {
     lineId: number,
     actor: AuthUserPayload,
   ): Promise<EstimateRevisionView> {
-    return this.edit(id, actor, async ({ manager, revision }) => {
-      const repo = manager.getRepository(EstimateBomLine);
-      const line = await lineOfRevision(manager, revision.id, repo, lineId);
-      await repo.delete({ id: line.id });
-    });
+    return this.edit(id, actor, ({ manager, revision }) =>
+      this.applyDelete(manager, revision, lineId),
+    );
   }
 
   /**
-   * Saves the draft of the whole revision at once: changes to saved lines and new lines, across
-   * panels, in the one transaction of `edit`, so a bad line leaves every line as it was. A
-   * `baseUpdatedAt` older than the revision means someone else saved since the client loaded
-   * it, and answers 409 instead of overwriting.
+   * Saves the draft of the whole revision at once: new quantities of panels, changes to saved
+   * lines, deleted lines and new lines, across panels, in the one transaction of `edit`, so a bad
+   * entry leaves every line and panel as it was. A `baseUpdatedAt` older than the revision means
+   * someone else saved since the client loaded it, and answers 409 instead of overwriting.
    */
   async bulkSaveBomLines(
     id: number,
     dto: BulkBomLinesDto,
     actor: AuthUserPayload,
   ): Promise<EstimateRevisionView> {
-    const changes = dto.update.length + dto.create.length;
+    // A caller that skips the pipe (a spec, another service) may leave a list out.
+    const update = dto.update ?? [];
+    const create = dto.create ?? [];
+    const remove = dto.delete ?? [];
+    const panels = dto.panels ?? [];
+    const changes =
+      update.length + create.length + remove.length + panels.length;
     if (changes === 0 || changes > MAX_BULK_BOM_CHANGES) {
       throw new BadRequestException(
-        `A save carries 1 to ${MAX_BULK_BOM_CHANGES} line changes.`,
+        `A save carries 1 to ${MAX_BULK_BOM_CHANGES} changes.`,
       );
     }
-    const ids = dto.update.map((line) => line.id);
+    const ids = update.map((line) => line.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException('A line appears twice in one save.');
+    }
+    if (new Set(remove).size !== remove.length) {
+      throw new BadRequestException('A line is deleted twice in one save.');
+    }
+    if (remove.some((lineId) => ids.includes(lineId))) {
+      throw new BadRequestException(
+        'A line cannot be changed and deleted in one save.',
+      );
+    }
+    const panelIds = panels.map((panel) => panel.id);
+    if (new Set(panelIds).size !== panelIds.length) {
+      throw new BadRequestException('A panel appears twice in one save.');
     }
     return this.edit(id, actor, async ({ manager, revision }) => {
       if (dto.baseUpdatedAt.getTime() !== revision.updatedAt?.getTime()) {
@@ -201,13 +217,31 @@ export class EstimateEditService {
           'The estimate changed since you opened it; reload before saving.',
         );
       }
-      for (const line of dto.update) {
+      for (const entry of panels) {
+        const panel = await panelOfRevision(manager, revision.id, entry.id);
+        panel.quantity = entry.quantity;
+        await manager.getRepository(EstimatePanel).save(panel);
+      }
+      for (const line of update) {
         await this.applyUpdate(manager, revision, line.id, line, line.panelId);
       }
-      for (const line of dto.create) {
+      for (const lineId of remove) {
+        await this.applyDelete(manager, revision, lineId);
+      }
+      for (const line of create) {
         await this.applyAdd(manager, revision, line.panelId, line);
       }
     });
+  }
+
+  private async applyDelete(
+    manager: EntityManager,
+    revision: EstimateRevision,
+    lineId: number,
+  ): Promise<void> {
+    const repo = manager.getRepository(EstimateBomLine);
+    const line = await lineOfRevision(manager, revision.id, repo, lineId);
+    await repo.delete({ id: line.id });
   }
 
   /**

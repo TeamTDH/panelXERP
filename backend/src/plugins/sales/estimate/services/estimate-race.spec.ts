@@ -350,6 +350,54 @@ describeWithDatabase('Estimate against Postgres', () => {
     ]);
   });
 
+  it('never lets a bulk save that deletes a line change a revision a racing submit froze', async () => {
+    const { estimate } = await readyEstimate();
+    const first = (await service.findOne(estimate.id, engineer)).current
+      .panels[0];
+    // A second line, so the panel still has one after the deletion and a submit can always land.
+    await editor.addBomLine(
+      estimate.id,
+      first.id,
+      { itemId, quantity: 1 },
+      engineer,
+    );
+    const { current } = await service.findOne(estimate.id, engineer);
+    const panel = current.panels[0];
+
+    const [submit, bulk] = await Promise.allSettled([
+      service.submit(estimate.id, engineer),
+      editor.bulkSaveBomLines(
+        estimate.id,
+        {
+          baseUpdatedAt: current.updatedAt,
+          delete: [panel.bomLines[0].id],
+          panels: [{ id: panel.id, quantity: 3 }],
+        },
+        engineer,
+      ),
+    ]);
+
+    // The submit always lands; the bulk save either went first or is refused on the frozen draft.
+    expect(submit.status).toBe('fulfilled');
+    if (bulk.status === 'rejected') {
+      expect(bulk.reason).toBeInstanceOf(ConflictException);
+    }
+    const frozen = await service.findOne(estimate.id, salesActor);
+    const frozenPanel = frozen.current.panels[0];
+    const bulkWon = bulk.status === 'fulfilled';
+    // Bulk first: one line is gone and the panel counts 3; refused: both are as submitted.
+    expect(frozenPanel.bomLines).toHaveLength(bulkWon ? 1 : 2);
+    expect(frozenPanel.quantity).toBe(bulkWon ? 3 : 2);
+    const lineTotal = frozenPanel.bomLines.reduce(
+      (sum, line) => sum + line.quantity * 1000,
+      0,
+    );
+    expect(frozen.current.total).toBe(lineTotal * frozenPanel.quantity);
+    expect(await revisionsOf(estimate.id)).toEqual([
+      { revision: 1, status: 'submitted' },
+    ]);
+  });
+
   it('refuses a second bulk save made from the same base, even after a note-only first one', async () => {
     const { estimate } = await readyEstimate();
     const { current } = await service.findOne(estimate.id, engineer);

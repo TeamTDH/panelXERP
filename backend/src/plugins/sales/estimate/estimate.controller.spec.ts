@@ -12,6 +12,7 @@ import { PERMISSIONS_KEY } from '@kernel/core/auth/decorators/auth.decorators';
 import { RolesGuard } from '@kernel/core/auth/guards/roles.guard';
 import { seededRolePermissions } from '@kernel/core/database/seeds/seed-roles';
 import { expectNoMoneyKeys } from '@kernel/shared/testing/money-keys.helper-spec';
+import { validationExceptionFactory } from '@kernel/shared/utils/validation-error.util';
 
 import {
   buildEstimateFixture,
@@ -136,6 +137,7 @@ describe('EstimateController', () => {
         whitelist: true,
         forbidNonWhitelisted: true,
         transform: true,
+        exceptionFactory: validationExceptionFactory,
       }),
     );
     await app.init();
@@ -716,6 +718,95 @@ describe('EstimateController', () => {
 
       expect(fixture.bomLines.rows).toHaveLength(1);
       expect(fixture.bomLines.rows[0].quantity).toBe(1);
+    });
+
+    it('accepts a body with only deletions or only panel quantities', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      const first = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        panels: [{ id: panelId, quantity: 2 }],
+      }).expect(200);
+      expect(fixture.panels.rows[0].quantity).toBe(2);
+
+      const next = (first.body as { updatedAt: string }).updatedAt;
+      const second = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt: next,
+        delete: [lineId],
+      }).expect(200);
+      expect(fixture.bomLines.rows).toHaveLength(0);
+      expectPriceFree(bodyOf(second));
+    });
+
+    it.each([
+      ['a delete entry that is not a number', { delete: ['x'] }, 'delete'],
+      ['a delete id below one', { delete: [0] }, 'delete'],
+      [
+        'a panel quantity of zero',
+        { panels: [{ id: 1, quantity: 0 }] },
+        'panels.0.quantity',
+      ],
+      [
+        'a fractional panel quantity',
+        { panels: [{ id: 1, quantity: 1.5 }] },
+        'panels.0.quantity',
+      ],
+      [
+        'a huge panel quantity',
+        { panels: [{ id: 1, quantity: 1000000 }] },
+        'panels.0.quantity',
+      ],
+      [
+        'more than 200 deletions',
+        { delete: Array.from({ length: 201 }, (_, n) => n + 1) },
+        'delete',
+      ],
+    ])(
+      'rejects %s (400) with the field named, and changes nothing',
+      async (_label, part, field) => {
+        const { id, baseUpdatedAt } = await draftToSave();
+
+        const res = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+          baseUpdatedAt,
+          ...part,
+        }).expect(400);
+
+        // The body names the rejected path in `errors[].field`, which is what the client reads.
+        const { errors } = res.body as { errors: Array<{ field: string }> };
+        expect(errors.map((entry) => entry.field)).toContain(field);
+        expect(fixture.bomLines.rows).toHaveLength(1);
+        expect(fixture.panels.rows[0].quantity).toBe(1);
+      },
+    );
+
+    it('rejects more than 200 changes spread over the arrays (400)', async () => {
+      const { id, panelId, baseUpdatedAt } = await draftToSave();
+
+      await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: Array.from({ length: 100 }, (_, n) => ({
+          id: n + 1,
+          panelId,
+          quantity: 1,
+        })),
+        delete: Array.from({ length: 101 }, (_, n) => n + 500),
+      }).expect(400);
+
+      expect(fixture.bomLines.rows).toHaveLength(1);
+    });
+
+    it('answers 403 to a reader sending deletions and panel quantities, and changes nothing', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      for (const token of [SALES_A, MANAGER, PURCHASING]) {
+        await patch(`/${id}/bom-lines/bulk`, token, {
+          baseUpdatedAt,
+          delete: [lineId],
+          panels: [{ id: panelId, quantity: 5 }],
+        }).expect(403);
+      }
+      expect(fixture.bomLines.rows).toHaveLength(1);
+      expect(fixture.panels.rows[0].quantity).toBe(1);
     });
 
     it('reaches the colors route, not the single-line one, and answers 403 to a reader', async () => {
