@@ -151,6 +151,9 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
 5. Cần sửa lại thì bấm **"Lập bản mới"** để chép thành bản #2 ở trạng thái Nháp; bản cũ chuyển "Đã thay thế". Khi yêu cầu đã **Đã báo giá** thì không lập bản mới được nữa. Bản mới chép cả đơn giá Sales đã điền (kỹ sư không thấy), nhưng bắt đầu ở trạng thái chưa điền giá: sau khi kỹ sư gửi, Sales điền lại từ số liệu đã chép.
 6. **Điền giá (Sales, Trưởng phòng KD, Giám đốc)**: mở bản dự toán đã gửi đang **"Chờ điền giá"**.
    - Nhập đơn giá vốn từng vật tư (lấy sẵn từ Giá tham khảo) và quản lý mục **"Chi phí khác"** của từng tủ (Thiết kế / Nhân công / Lắp đặt / Vận chuyển / Khác, tính cho 1 tủ).
+   - Đơn giá gõ vào là **nháp**: bấm **"Lưu"** một lần để lưu cả bản (hết hoặc không, tối đa 1000 dòng), **"Hoàn tác"/"Làm lại"** hoặc Ctrl+Z/Y trước đó. Còn nháp thì nút "Hoàn tất giá" bị khoá và trình duyệt hỏi trước khi rời trang. Số tiền của "Chi phí khác" vẫn lưu ngay khi rời ô.
+   - Chọn nhiều ô ở cột **Đơn giá** rồi dán cột giá từ Excel hoặc điền một giá cho cả khối (Ctrl+Enter). Chỉ cột Đơn giá được chọn, dán, điền và copy; các cột khác chỉ đọc. Giá hợp lệ là số từ 0 đến 10 tỷ, tối đa 2 số lẻ (`1.500,5` là 1500,5; `0` hợp lệ); giá sai làm ô đỏ và không vào nháp. Đang lọc cột thì không dán hay điền được.
+   - Nếu trong lúc bạn nhập mà bản đã được người khác hoàn tất giá hoặc kỹ sư lập bản mới, Lưu báo bản đã đổi và các đơn giá chưa lưu bị bỏ.
    - Bấm **"Hoàn tất giá"** rồi xác nhận. Nếu còn vật tư có đơn giá 0, hệ thống từ chối và nêu mã các vật tư đó.
    - Sau khi hoàn tất, bản dự toán hiện chip **"Đã điền giá"** và bị khoá giá; muốn đổi giá phải để kỹ sư lập bản mới. Báo giá chỉ lập được từ dự toán đã điền giá.
 
