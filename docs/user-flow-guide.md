@@ -140,6 +140,10 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
 3. Trong từng tủ:
    - "Vật tư của tủ" → chọn vật tư, nhập số lượng. Kỹ sư không nhập đơn giá.
    - Cột Tồn kho / Khả dụng / Thiếu cho biết kho đang có bao nhiêu.
+   - Mọi sửa trong lưới (số lượng, ghi chú, mã, xoá dòng, số lượng tủ) là **nháp**: bấm **"Lưu"** một lần để áp dụng, **"Hoàn tác"/"Làm lại"** trước đó. Tối đa 200 thay đổi mỗi lần lưu.
+   - **Xoá dòng** (nút trên dòng hoặc menu chuột phải, được cho nhiều dòng đang chọn): dòng bị gạch ngang và không tính vào tổng; chỉ thực sự xoá khi bấm "Lưu". Hoàn tác được trước đó.
+   - **Đổi mã vật tư** ở dòng đã lưu: gõ mã rồi chọn từ gợi ý (hoặc gõ đúng mã). Tên, hãng, ĐVT và giá vốn lấy theo vật tư mới (giá tham chiếu). Mã không có trong danh mục thì ô báo đỏ và chặn Lưu. Dòng AI đổi mã được coi là đã xác nhận.
+   - **Tên / Hãng / ĐVT** chỉ sửa tay được ở dòng tự do (không gắn vật tư danh mục); tên và ĐVT không được để trống.
    - Dòng do AI tạo có nhãn **AI**, độ tin cậy và ghi chú; dòng chưa xác nhận được tô nổi bật. Bấm **"Xác nhận dòng này"** cho từng dòng, hoặc **"Xác nhận tất cả"** cho mọi dòng AI.
 4. Kiểm tra mục "Tổng hợp", rồi bấm **"Gửi dự toán"**. Mỗi tủ cần có ít nhất một vật tư.
    - Bản vừa gửi bị khoá số lượng, không sửa được nữa. Yêu cầu chuyển **Đã dự toán**, sales nhận thông báo. Bản dự toán hiện chip **"Chờ điền giá"**.
