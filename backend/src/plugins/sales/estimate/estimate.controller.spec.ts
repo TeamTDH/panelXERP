@@ -691,6 +691,85 @@ describe('EstimateController', () => {
       expectPriceFree(bodyOf(res));
     });
 
+    it('accepts identity on a bulk update and relinks the line', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+      const other = fixture.itemOf({ referencePrice: 30 });
+
+      const res = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: [{ id: lineId, panelId, itemId: other.id }],
+      }).expect(200);
+
+      expect(fixture.bomLines.rows[0].itemId).toBe(other.id);
+      expectPriceFree(bodyOf(res));
+    });
+
+    it('accepts a name, brand and unit for a free line', async () => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+      Object.assign(fixture.bomLines.rows[0], { itemId: null, itemCode: '' });
+
+      await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: [
+          {
+            id: lineId,
+            panelId,
+            itemName: 'Cable',
+            itemBrand: null,
+            itemUnit: 'm',
+          },
+        ],
+      }).expect(200);
+
+      expect(fixture.bomLines.rows[0]).toMatchObject({
+        itemName: 'Cable',
+        itemBrand: null,
+        itemUnit: 'm',
+      });
+    });
+
+    it.each([
+      [
+        'an itemName that is not a string',
+        { itemName: 5 },
+        'update.0.itemName',
+      ],
+      [
+        'an itemName that is too long',
+        { itemName: 'x'.repeat(300) },
+        'update.0.itemName',
+      ],
+      [
+        'an itemUnit that is too long',
+        { itemUnit: 'x'.repeat(60) },
+        'update.0.itemUnit',
+      ],
+      ['a fractional itemId', { itemId: 1.5 }, 'update.0.itemId'],
+      ['a null itemId', { itemId: null }, 'update.0.itemId'],
+    ])('rejects %s (400) with the field named', async (_label, part, field) => {
+      const { id, panelId, lineId, baseUpdatedAt } = await draftToSave();
+
+      const res = await patch(`/${id}/bom-lines/bulk`, ENGINEER_A, {
+        baseUpdatedAt,
+        update: [{ id: lineId, panelId, ...part }],
+      }).expect(400);
+
+      const { errors } = res.body as { errors: Array<{ field: string }> };
+      expect(errors.map((entry) => entry.field)).toContain(field);
+    });
+
+    it('still refuses identity on the single-line route', async () => {
+      const { id, lineId } = await draftToSave();
+
+      await patch(`/${id}/bom-lines/${lineId}`, ENGINEER_A, {
+        itemId: 99,
+      }).expect(400);
+      await patch(`/${id}/bom-lines/${lineId}`, ENGINEER_A, {
+        itemName: 'X',
+      }).expect(400);
+      expect(fixture.bomLines.rows[0].itemId).toBe(itemId);
+    });
+
     it.each([
       [
         'a unit cost on a created line',

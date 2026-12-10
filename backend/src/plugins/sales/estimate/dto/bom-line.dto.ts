@@ -23,9 +23,9 @@ import {
 } from '@plugins/sales/estimate/constants/estimate.constant';
 
 /** The widths of the stored copy of the item (`EstimateBomLine`). */
-const MAX_ITEM_NAME_LENGTH = 255;
-const MAX_ITEM_UNIT_LENGTH = 20;
-const MAX_ITEM_BRAND_LENGTH = 255;
+export const MAX_ITEM_NAME_LENGTH = 255;
+export const MAX_ITEM_UNIT_LENGTH = 20;
+export const MAX_ITEM_BRAND_LENGTH = 255;
 
 /**
  * A line is either a catalog line (`itemId`) or a free-hand one, a material the engineer types

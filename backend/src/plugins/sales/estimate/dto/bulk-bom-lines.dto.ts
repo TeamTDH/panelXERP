@@ -6,14 +6,20 @@ import {
   IsDate,
   IsInt,
   IsOptional,
+  IsString,
   Max,
+  MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 import { MAX_PANEL_QUANTITY } from '@plugins/sales/estimate/constants/estimate.constant';
 import {
   CreateBomLineDto,
+  MAX_ITEM_BRAND_LENGTH,
+  MAX_ITEM_NAME_LENGTH,
+  MAX_ITEM_UNIT_LENGTH,
   UpdateBomLineDto,
 } from '@plugins/sales/estimate/dto/bom-line.dto';
 
@@ -32,6 +38,42 @@ export class BulkUpdateBomLineDto extends UpdateBomLineDto {
   @IsInt()
   @Min(1)
   panelId: number;
+
+  // The identity of a saved line travels only in a bulk save; the single-line route still
+  // refuses it. `itemId` relinks the line to a catalog item; the three texts edit a free line.
+  @ApiPropertyOptional({ description: 'Catalog item the line is relinked to' })
+  // Not `@IsOptional`: that would let `null` through to a catalog lookup of "null".
+  @ValidateIf(
+    (_line: BulkUpdateBomLineDto, value: unknown) => value !== undefined,
+  )
+  @Type(() => Number)
+  @IsInt({ message: 'Item must be a catalog item id.' })
+  @Min(1, { message: 'Item must be a catalog item id.' })
+  itemId?: number;
+
+  @ApiPropertyOptional({ maxLength: MAX_ITEM_NAME_LENGTH })
+  @IsOptional()
+  @IsString({ message: 'Item name must be a string.' })
+  @MaxLength(MAX_ITEM_NAME_LENGTH, {
+    message: `Item name must not exceed ${MAX_ITEM_NAME_LENGTH} characters.`,
+  })
+  itemName?: string;
+
+  @ApiPropertyOptional({ maxLength: MAX_ITEM_BRAND_LENGTH, nullable: true })
+  @IsOptional()
+  @IsString({ message: 'Brand must be a string.' })
+  @MaxLength(MAX_ITEM_BRAND_LENGTH, {
+    message: `Brand must not exceed ${MAX_ITEM_BRAND_LENGTH} characters.`,
+  })
+  itemBrand?: string | null;
+
+  @ApiPropertyOptional({ maxLength: MAX_ITEM_UNIT_LENGTH })
+  @IsOptional()
+  @IsString({ message: 'Unit must be a string.' })
+  @MaxLength(MAX_ITEM_UNIT_LENGTH, {
+    message: `Unit must not exceed ${MAX_ITEM_UNIT_LENGTH} characters.`,
+  })
+  itemUnit?: string;
 }
 
 export class BulkCreateBomLineDto extends CreateBomLineDto {

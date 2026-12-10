@@ -586,6 +586,161 @@ describeWithDatabase('Estimate against Postgres', () => {
     ]);
   });
 
+  it('serialises relinking a BOM line with deleting the new item: the relink or the delete wins, never both', async () => {
+    const { estimate } = await readyEstimate();
+    const panelId = (await service.findOne(estimate.id, engineer)).current
+      .panels[0].id;
+    const items = new ItemService(dataSource.getRepository(Item), registry);
+    const [first]: Array<{ id: number }> = await dataSource.query(
+      `INSERT INTO items (code, name, item_group, unit) VALUES ($1, 'EST race first', 'other', 'Cái') RETURNING id`,
+      [`ER-${tag}-first`],
+    );
+    const added = await editor.addBomLine(
+      estimate.id,
+      panelId,
+      { itemId: first.id, quantity: 1 },
+      engineer,
+    );
+    // The ready estimate may already hold lines: take the one this test added.
+    const lineId = (
+      added.panels[0].bomLines.find((line) => line.itemId === first.id) as {
+        id: number;
+      }
+    ).id;
+    let baseUpdatedAt = added.updatedAt;
+
+    for (let round = 0; round < 4; round++) {
+      const [row]: Array<{ id: number }> = await dataSource.query(
+        `INSERT INTO items (code, name, item_group, unit) VALUES ($1, 'EST race target', 'other', 'Cái') RETURNING id`,
+        [`ER-${tag}-t${round}`],
+      );
+      const [relinked, removed] = await Promise.allSettled([
+        editor.bulkSaveBomLines(
+          estimate.id,
+          {
+            baseUpdatedAt,
+            update: [{ id: lineId, panelId, itemId: row.id }],
+            create: [],
+          },
+          engineer,
+        ),
+        items.remove(row.id, { userId: lead, role: 'engineeringLead' }),
+      ]);
+
+      const [{ item_id }]: Array<{ item_id: number }> = await dataSource.query(
+        `SELECT item_id FROM sales_estimate_bom_lines WHERE id = $1`,
+        [lineId],
+      );
+      const [{ is_deleted }]: Array<{ is_deleted: boolean }> =
+        await dataSource.query(`SELECT is_deleted FROM items WHERE id = $1`, [
+          row.id,
+        ]);
+      if (item_id === row.id) {
+        expect(relinked.status).toBe('fulfilled');
+        expect(removed.status).toBe('rejected');
+        expect(is_deleted).toBe(false);
+        baseUpdatedAt = (
+          relinked as PromiseFulfilledResult<{ updatedAt: Date }>
+        ).value.updatedAt;
+      } else {
+        // The delete won: the relink answers 404 and the line keeps its earlier item.
+        expect(removed.status).toBe('fulfilled');
+        expect((relinked as PromiseRejectedResult).reason).toBeInstanceOf(
+          NotFoundException,
+        );
+        expect(is_deleted).toBe(true);
+      }
+    }
+    await dataSource.query(`DELETE FROM sales_estimates WHERE id = $1`, [
+      estimate.id,
+    ]);
+    await dataSource.query(`DELETE FROM items WHERE code LIKE $1`, [
+      `ER-${tag}-%`,
+    ]);
+  });
+
+  it('makes a relink wait for a delete of the new item that holds its row, then answers 404', async () => {
+    const { estimate } = await readyEstimate();
+    const panelId = (await service.findOne(estimate.id, engineer)).current
+      .panels[0].id;
+    const insert = async (code: string): Promise<{ id: number }> => {
+      const [row]: Array<{ id: number }> = await dataSource.query(
+        `INSERT INTO items (code, name, item_group, unit) VALUES ($1, 'EST wait item', 'other', 'Cái') RETURNING id`,
+        [code],
+      );
+      return row;
+    };
+    const first = await insert(`ER-${tag}-w1`);
+    const target = await insert(`ER-${tag}-w2`);
+    const added = await editor.addBomLine(
+      estimate.id,
+      panelId,
+      { itemId: first.id, quantity: 1 },
+      engineer,
+    );
+    // The ready estimate may already hold lines: take the one this test added.
+    const lineId = (
+      added.panels[0].bomLines.find((line) => line.itemId === first.id) as {
+        id: number;
+      }
+    ).id;
+
+    // A delete in flight: it holds the target row exclusively and has not committed yet.
+    const holder = dataSource.createQueryRunner();
+    await holder.connect();
+    await holder.startTransaction();
+    await holder.query(`SELECT id FROM items WHERE id = $1 FOR UPDATE`, [
+      target.id,
+    ]);
+    try {
+      let settled = false;
+      const relink = editor
+        .bulkSaveBomLines(
+          estimate.id,
+          {
+            baseUpdatedAt: added.updatedAt,
+            update: [{ id: lineId, panelId, itemId: target.id }],
+            create: [],
+          },
+          engineer,
+        )
+        .finally(() => {
+          settled = true;
+        });
+      const outcome = relink.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // Without the shared lock the relink would read the old row and finish right away.
+      expect(settled).toBe(false);
+
+      await holder.query(`UPDATE items SET is_deleted = true WHERE id = $1`, [
+        target.id,
+      ]);
+      await holder.commitTransaction();
+      expect(await outcome).toBeInstanceOf(NotFoundException);
+    } catch (error) {
+      // An open transaction would keep the row lock and hang the teardown.
+      if (holder.isTransactionActive) await holder.rollbackTransaction();
+      throw error;
+    } finally {
+      await holder.release();
+    }
+
+    const [{ item_id }]: Array<{ item_id: number }> = await dataSource.query(
+      `SELECT item_id FROM sales_estimate_bom_lines WHERE id = $1`,
+      [lineId],
+    );
+    expect(item_id).toBe(first.id);
+    await dataSource.query(`DELETE FROM sales_estimates WHERE id = $1`, [
+      estimate.id,
+    ]);
+    await dataSource.query(`DELETE FROM items WHERE code LIKE $1`, [
+      `ER-${tag}-%`,
+    ]);
+  });
+
   it('finds an estimate by its own code or by its request code, accent- and case-insensitively', async () => {
     const { request, estimate } = await readyEstimate();
     const ids = async (search: string) =>

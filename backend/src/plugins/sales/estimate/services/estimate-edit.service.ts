@@ -18,6 +18,7 @@ import {
 } from '@plugins/sales/estimate/dto/bom-line.dto';
 import {
   BulkBomLinesDto,
+  BulkUpdateBomLineDto,
   MAX_BULK_BOM_CHANGES,
 } from '@plugins/sales/estimate/dto/bulk-bom-lines.dto';
 import { CellColorsDto } from '@plugins/sales/estimate/dto/cell-colors.dto';
@@ -330,7 +331,11 @@ export class EstimateEditService {
     manager: EntityManager,
     revision: EstimateRevision,
     lineId: number,
-    dto: UpdateBomLineDto,
+    dto: UpdateBomLineDto &
+      Pick<
+        BulkUpdateBomLineDto,
+        'itemId' | 'itemName' | 'itemBrand' | 'itemUnit'
+      >,
     panelId?: number,
   ): Promise<void> {
     const repo = manager.getRepository(EstimateBomLine);
@@ -338,9 +343,51 @@ export class EstimateEditService {
     if (panelId !== undefined && line.panelId !== panelId) {
       throw new NotFoundException('Line not found');
     }
+    await this.applyIdentity(manager, line, dto);
     if (dto.quantity !== undefined) line.quantity = dto.quantity;
     if (dto.note !== undefined) line.note = trimToNull(dto.note);
     await repo.save(line);
+  }
+
+  /**
+   * Relinks the line to another catalog item (the copy and the price follow the new item, an AI
+   * line counts as checked by the engineer) or edits the texts of a free line. The texts belong
+   * to the catalog once the line has an item, so they are refused there and next to an `itemId`.
+   */
+  private async applyIdentity(
+    manager: EntityManager,
+    line: EstimateBomLine,
+    dto: Pick<
+      BulkUpdateBomLineDto,
+      'itemId' | 'itemName' | 'itemBrand' | 'itemUnit'
+    >,
+  ): Promise<void> {
+    const hasText =
+      dto.itemName !== undefined ||
+      dto.itemBrand !== undefined ||
+      dto.itemUnit !== undefined;
+    if (hasText && (dto.itemId !== undefined || line.itemId !== null)) {
+      throw new BadRequestException(
+        'Name, brand and unit can be edited on a free line only.',
+      );
+    }
+    if (dto.itemId !== undefined) {
+      if (dto.itemId === line.itemId) return;
+      Object.assign(line, await this.catalogCopy(manager, dto.itemId));
+      if (line.isAiGenerated) {
+        line.isVerified = true;
+        line.aiNote = null;
+        line.aiConfidence = null;
+      }
+      return;
+    }
+    if (dto.itemName !== undefined) {
+      line.itemName = requireText(dto.itemName, 'Item name is required.');
+    }
+    if (dto.itemUnit !== undefined) {
+      line.itemUnit = requireText(dto.itemUnit, 'Unit is required.');
+    }
+    if (dto.itemBrand !== undefined) line.itemBrand = trimToNull(dto.itemBrand);
   }
 
   /** Locks the estimate for the actor and returns its latest revision, which must be an editable draft. */

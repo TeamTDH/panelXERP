@@ -481,4 +481,185 @@ describe('EstimateEditService.bulkSaveBomLines', () => {
       expect(fixture.panels.rows[0].quantity).toBe(1);
     });
   });
+  describe('identity of a saved line', () => {
+    const line = () => fixture.bomLines.rows[0];
+    const relink = (itemId: number, extra: object = {}) =>
+      save(
+        batch(draft.baseUpdatedAt, {
+          update: [
+            {
+              id: draft.lineIds[0],
+              panelId: draft.panelIds[0],
+              itemId,
+              ...extra,
+            },
+          ],
+        }),
+      );
+    /** The line the first panel holds, turned into a free line. */
+    const makeFree = () =>
+      Object.assign(line(), {
+        itemId: null,
+        itemCode: '',
+        itemName: 'Old name',
+        itemBrand: 'Old brand',
+        itemUnit: 'm',
+        unitCost: 0,
+      });
+
+    it('relinks the line to another catalog item and keeps quantity and note', async () => {
+      const other = fixture.itemOf({
+        referencePrice: 2500,
+        brand: 'ABB',
+        unit: 'Bộ',
+      });
+      line().note = 'keep me';
+      line().cellColors = { quantity: 'red' };
+
+      await relink(other.id, { quantity: 4 });
+
+      expect(line()).toMatchObject({
+        itemId: other.id,
+        itemCode: other.code,
+        itemName: other.name,
+        itemBrand: 'ABB',
+        itemUnit: 'Bộ',
+        unitCost: 2500,
+        quantity: 4,
+        note: 'keep me',
+        cellColors: { quantity: 'red' },
+      });
+      // 4 × 2500 on the first panel: the price is the new item's reference price.
+      expect(fixture.panels.rows[0].total).toBe(10000);
+    });
+
+    it('marks an AI line verified and clears its AI note and confidence', async () => {
+      const other = fixture.itemOf({ referencePrice: 10 });
+      Object.assign(line(), {
+        isAiGenerated: true,
+        isVerified: false,
+        aiNote: 'guess',
+        aiConfidence: 0.92,
+      });
+
+      await relink(other.id);
+
+      expect(line()).toMatchObject({
+        isAiGenerated: true,
+        isVerified: true,
+        aiNote: null,
+        aiConfidence: null,
+      });
+    });
+
+    it('ignores the identity of the item the line already has', async () => {
+      line().unitCost = 777;
+      line().itemName = 'Renamed in catalog since';
+
+      await relink(draft.itemId);
+
+      expect(line().unitCost).toBe(777);
+      expect(line().itemName).toBe('Renamed in catalog since');
+    });
+
+    it('answers 404 and writes nothing when the item is not live', async () => {
+      const gone = fixture.itemOf({ isDeleted: true });
+      const before = stored();
+
+      await expect(
+        save(
+          batch(draft.baseUpdatedAt, {
+            update: [
+              { id: draft.lineIds[1], panelId: draft.panelIds[1], quantity: 9 },
+              {
+                id: draft.lineIds[0],
+                panelId: draft.panelIds[0],
+                itemId: gone.id,
+              },
+            ],
+          }),
+        ),
+      ).rejects.toThrow('active catalog item');
+      await expect(relink(987654)).rejects.toThrow('active catalog item');
+
+      expect(stored()).toEqual(before);
+    });
+
+    it('edits name, brand and unit of a free line, trimmed, an empty brand becoming null', async () => {
+      makeFree();
+
+      await save(
+        batch(draft.baseUpdatedAt, {
+          update: [
+            {
+              id: draft.lineIds[0],
+              panelId: draft.panelIds[0],
+              itemName: '  Cable 3x2.5  ',
+              itemBrand: '   ',
+              itemUnit: ' m ',
+            },
+          ],
+        }),
+      );
+
+      expect(line()).toMatchObject({
+        itemId: null,
+        itemName: 'Cable 3x2.5',
+        itemBrand: null,
+        itemUnit: 'm',
+      });
+    });
+
+    it('turns a free line into a catalog line when it gets an itemId', async () => {
+      makeFree();
+      const other = fixture.itemOf({ referencePrice: 50 });
+
+      await relink(other.id);
+
+      expect(line()).toMatchObject({
+        itemId: other.id,
+        itemCode: other.code,
+        itemName: other.name,
+        unitCost: 50,
+      });
+    });
+
+    it.each([
+      ['an empty name', { itemName: '  ' }, true],
+      ['an empty unit', { itemUnit: '' }, true],
+      ['a name on a line that has an item', { itemName: 'X' }, false],
+      ['a brand on a line that has an item', { itemBrand: 'X' }, false],
+      ['a unit on a line that has an item', { itemUnit: 'X' }, false],
+      ['a null brand on a line that has an item', { itemBrand: null }, false],
+    ])('answers 400 and writes nothing for %s', async (_label, part, free) => {
+      if (free) makeFree();
+      const before = stored();
+
+      await expect(
+        save(
+          batch(draft.baseUpdatedAt, {
+            update: [
+              { id: draft.lineIds[1], panelId: draft.panelIds[1], quantity: 9 },
+              { id: draft.lineIds[0], panelId: draft.panelIds[0], ...part },
+            ],
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(stored()).toEqual(before);
+    });
+
+    it('answers 400 when a name comes together with an itemId', async () => {
+      makeFree();
+      const other = fixture.itemOf();
+      const before = stored();
+
+      await expect(
+        relink(other.id, { itemName: 'Both' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(stored()).toEqual(before);
+      expect(line().itemId).toBeNull();
+    });
+  });
 });
