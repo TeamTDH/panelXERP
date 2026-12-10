@@ -21,6 +21,8 @@ export const MAX_ESTIMATE_AMOUNT = 1_000_000_000_000_000;
 export const MAX_PANEL_QUANTITY = 10_000;
 export const MAX_BOM_QUANTITY = 1_000_000;
 export const MAX_UNIT_COST = 10_000_000_000;
+/** One bulk pricing save may carry this many lines; the old per-line route had no cap. */
+export const MAX_UNIT_COST_ITEMS = 1000;
 export const MAX_COST_LINE_AMOUNT = 1_000_000_000_000;
 
 export const MAX_TAG_LENGTH = 50;

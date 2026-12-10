@@ -301,6 +301,95 @@ describe('EstimateController', () => {
       await post(`/${id}/price`, SALES_A).expect(200);
     });
 
+    it('prices several lines over HTTP through the real pipe and keeps the single-line route', async () => {
+      const { id, lineId } = await submitted();
+      const bulk = `/${id}/bom-lines/unit-costs/bulk`;
+
+      for (const token of [ENGINEER_A, LEAD]) {
+        await patch(bulk, token, {
+          items: [{ lineId, unitCost: 5 }],
+        }).expect(403);
+      }
+      await patch(bulk, SALES_B, {
+        items: [{ lineId, unitCost: 5 }],
+      }).expect(404);
+      expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+
+      for (const token of [SALES_A, MANAGER, DIRECTOR]) {
+        await patch(bulk, token, {
+          items: [{ lineId, unitCost: 7 }],
+        }).expect(200);
+      }
+      expect(fixture.bomLines.rows[0].unitCost).toBe(7);
+      await patch(`/${id}/bom-lines/${lineId}/unit-cost`, SALES_A, {
+        unitCost: 8,
+      }).expect(200);
+      expect(fixture.bomLines.rows[0].unitCost).toBe(8);
+    });
+
+    it('keeps prices out of the answer of the bulk unit-cost route for an actor without reference-price read', async () => {
+      const { id, lineId } = await submitted();
+      const sales = JSON.parse(SALES_A) as { permissions: string[] };
+      const blind = JSON.stringify({
+        ...sales,
+        userId: 11,
+        role: 'sales',
+        permissions: sales.permissions.filter(
+          (permission) => permission !== 'reference_price:read',
+        ),
+      });
+
+      const res = await patch(`/${id}/bom-lines/unit-costs/bulk`, blind, {
+        items: [{ lineId, unitCost: 7 }],
+      }).expect(200);
+
+      expectPriceFree(bodyOf(res));
+      expect(fixture.bomLines.rows[0].unitCost).toBe(7);
+    });
+
+    it.each([
+      ['an empty list', { items: [] }],
+      ['no list', {}],
+      ['a list that is not an array', { items: {} }],
+      ['a blank cost', { items: [{ lineId: 1, unitCost: '' }] }],
+      ['a null cost', { items: [{ lineId: 1, unitCost: null }] }],
+      ['a boolean cost', { items: [{ lineId: 1, unitCost: true }] }],
+      ['an array cost', { items: [{ lineId: 1, unitCost: [] }] }],
+      ['a negative cost', { items: [{ lineId: 1, unitCost: -1 }] }],
+      ['three decimals', { items: [{ lineId: 1, unitCost: 1.005 }] }],
+      ['an exponent-form fraction', { items: [{ lineId: 1, unitCost: 1e-7 }] }],
+      ['a cost beyond the cap', { items: [{ lineId: 1, unitCost: 1e11 }] }],
+      [
+        'a line id that is not an integer',
+        { items: [{ lineId: 1.5, unitCost: 1 }] },
+      ],
+      ['a text line id', { items: [{ lineId: 'x', unitCost: 1 }] }],
+      ['a stray field', { items: [{ lineId: 1, unitCost: 1, note: 'x' }] }],
+    ])(
+      'answers 400 to %s on the bulk unit-cost route and stores nothing',
+      async (_name, body) => {
+        const { id } = await submitted();
+
+        await patch(`/${id}/bom-lines/unit-costs/bulk`, SALES_A, body).expect(
+          400,
+        );
+
+        expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+      },
+    );
+
+    it('answers 400 to more than 1000 items on the bulk unit-cost route', async () => {
+      const { id, lineId } = await submitted();
+      const items = Array.from({ length: 1001 }, () => ({
+        lineId,
+        unitCost: 1,
+      }));
+
+      await patch(`/${id}/bom-lines/unit-costs/bulk`, SALES_A, {
+        items,
+      }).expect(400);
+    });
+
     it('answers 404 to a sales user who does not own the request on the pricing routes', async () => {
       const { id, panelId, lineId } = await submitted();
 

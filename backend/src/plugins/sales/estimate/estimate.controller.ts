@@ -42,7 +42,10 @@ import {
   CreatePanelDto,
   UpdatePanelDto,
 } from '@plugins/sales/estimate/dto/panel.dto';
-import { PriceBomLineDto } from '@plugins/sales/estimate/dto/price-bom-line.dto';
+import {
+  BulkPriceBomLinesDto,
+  PriceBomLineDto,
+} from '@plugins/sales/estimate/dto/price-bom-line.dto';
 import {
   ESTIMATE_CREATE,
   ESTIMATE_PRICE,
@@ -398,6 +401,30 @@ export class EstimateController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.verifier.verifyAll(id, user);
+  }
+
+  @Patch(':id/bom-lines/unit-costs/bulk')
+  @RequirePermission(ESTIMATE_PRICE)
+  @ApiOperation({
+    summary: 'Set the unit cost of several BOM lines of the submitted revision',
+    description:
+      'All or nothing, in one transaction. Returns the whole revision with recomputed totals.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: BulkPriceBomLinesDto })
+  @ApiResponse({ status: 200, description: 'Unit costs set' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires estimate:price',
+  })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 409, description: NOT_PRICEABLE })
+  setUnitCosts(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: BulkPriceBomLinesDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.pricing.setUnitCosts(id, dto, user);
   }
 
   @Patch(':id/bom-lines/:lineId/unit-cost')

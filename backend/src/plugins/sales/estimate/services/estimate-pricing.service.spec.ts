@@ -246,6 +246,148 @@ describe('EstimatePricingService', () => {
       expect(view).toMatchObject({ status: 'submitted', pricedAt: null });
     });
 
+    describe('setUnitCosts', () => {
+      it('prices several lines in one call and recomputes the totals', async () => {
+        const fixture = buildEstimateFixture();
+        const { estimate, pricedLineId, freeLineId } =
+          await submittedEstimate(fixture);
+
+        const view = await fixture.pricing.setUnitCosts(
+          estimate.id,
+          {
+            items: [
+              { lineId: pricedLineId, unitCost: 2000 },
+              { lineId: freeLineId, unitCost: 0.5 },
+            ],
+          },
+          PRICER_SALES_A,
+        );
+
+        // 3 × 2,000 = 6,000 and 1 × 0.5 → 0.5 per panel, two panels
+        expect(view.panels[0].bomLines[0]).toMatchObject({ unitCost: 2000 });
+        expect(view.panels[0].bomLines[1]).toMatchObject({ unitCost: 0.5 });
+        expect(fixture.bomLines.rows.map((row) => row.unitCost)).toEqual([
+          2000, 0.5,
+        ]);
+        expect(view).toMatchObject({ status: 'submitted', pricedAt: null });
+      });
+
+      it('refuses a duplicate id, an empty list and too many items before taking any lock', async () => {
+        const fixture = buildEstimateFixture();
+        const { estimate, pricedLineId } = await submittedEstimate(fixture);
+        // Building the estimate opened transactions already: count from here.
+        const transaction = fixture.dataSource.transaction;
+        transaction.mockClear();
+        const many = Array.from({ length: 1001 }, () => ({
+          lineId: pricedLineId,
+          unitCost: 1,
+        }));
+
+        for (const items of [
+          [
+            { lineId: pricedLineId, unitCost: 1 },
+            { lineId: pricedLineId, unitCost: 2 },
+          ],
+          [],
+          many,
+        ]) {
+          await expect(
+            fixture.pricing.setUnitCosts(
+              estimate.id,
+              { items },
+              PRICER_SALES_A,
+            ),
+          ).rejects.toBeInstanceOf(BadRequestException);
+        }
+        expect(transaction).not.toHaveBeenCalled();
+        expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+      });
+
+      it('answers 404 naming the line when one is not of the revision and stores nothing', async () => {
+        const fixture = buildEstimateFixture();
+        const first = await submittedEstimate(fixture);
+        const second = await submittedEstimate(fixture);
+
+        const attempt = fixture.pricing.setUnitCosts(
+          first.estimate.id,
+          {
+            items: [
+              { lineId: first.pricedLineId, unitCost: 5 },
+              { lineId: second.pricedLineId, unitCost: 6 },
+            ],
+          },
+          PRICER_SALES_A,
+        );
+
+        await expect(attempt).rejects.toBeInstanceOf(NotFoundException);
+        await expect(attempt).rejects.toThrow(String(second.pricedLineId));
+        expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+      });
+
+      it('rejects a total beyond the amount cap with 400 and stores nothing', async () => {
+        const fixture = buildEstimateFixture();
+        const { estimate, pricedLineId, freeLineId } =
+          await submittedEstimate(fixture);
+        fixture.panels.rows[0].quantity = 10_000;
+        fixture.bomLines.rows[0].quantity = 1_000_000;
+
+        await expect(
+          fixture.pricing.setUnitCosts(
+            estimate.id,
+            {
+              items: [
+                { lineId: freeLineId, unitCost: 7 },
+                { lineId: pricedLineId, unitCost: 10_000_000_000 },
+              ],
+            },
+            PRICER_SALES_A,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+
+        expect(fixture.bomLines.rows.map((row) => row.unitCost)).toEqual([
+          1000, 0,
+        ]);
+      });
+
+      it('answers 409 once the revision is priced and when it is superseded by a draft', async () => {
+        const fixture = buildEstimateFixture();
+        const { estimate, pricedLineId, freeLineId } =
+          await readyToComplete(fixture);
+        await fixture.pricing.complete(estimate.id, PRICER_SALES_A);
+        const items = [{ lineId: pricedLineId, unitCost: 9 }];
+
+        await expect(
+          fixture.pricing.setUnitCosts(estimate.id, { items }, PRICER_SALES_A),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        await fixture.service.revise(estimate.id, ENGINEER_A);
+        await expect(
+          fixture.pricing.setUnitCosts(
+            estimate.id,
+            { items: [{ lineId: freeLineId, unitCost: 9 }] },
+            PRICER_SALES_A,
+          ),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+      });
+
+      it('answers 404 to another sales user and 409 once the revision is not priceable', async () => {
+        const fixture = buildEstimateFixture();
+        const { estimate, pricedLineId } = await submittedEstimate(fixture);
+        const items = [{ lineId: pricedLineId, unitCost: 9 }];
+
+        await expect(
+          fixture.pricing.setUnitCosts(estimate.id, { items }, PRICER_SALES_B),
+        ).rejects.toBeInstanceOf(NotFoundException);
+        // A rolled-back transaction restores the rows, so the request is read again.
+        fixture.requests.rows[0].status = RequestStatus.QUOTED;
+        await expect(
+          fixture.pricing.setUnitCosts(estimate.id, { items }, PRICER_SALES_A),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+      });
+    });
+
     it('rejects a figure beyond the amount cap with 400 and stores nothing', async () => {
       const fixture = buildEstimateFixture();
       const { estimate, pricedLineId } = await submittedEstimate(fixture);

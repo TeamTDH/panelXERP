@@ -4,18 +4,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 
 import { DataScopeService } from '@shared/services/data-scope.service';
 
 import { trimToNull } from '@plugins/sales/_shared/utils/text.util';
+import { MAX_UNIT_COST_ITEMS } from '@plugins/sales/estimate/constants/estimate.constant';
 import {
   CreateCostLineDto,
   UpdateCostLineDto,
 } from '@plugins/sales/estimate/dto/cost-line.dto';
-import { PriceBomLineDto } from '@plugins/sales/estimate/dto/price-bom-line.dto';
+import {
+  BulkPriceBomLinesDto,
+  PriceBomLineDto,
+} from '@plugins/sales/estimate/dto/price-bom-line.dto';
 import { EstimateBomLine } from '@plugins/sales/estimate/entities/estimate-bom-line.entity';
 import { EstimateCostLine } from '@plugins/sales/estimate/entities/estimate-cost-line.entity';
+import { EstimatePanel } from '@plugins/sales/estimate/entities/estimate-panel.entity';
 import { EstimateRevision } from '@plugins/sales/estimate/entities/estimate-revision.entity';
 import { Estimate } from '@plugins/sales/estimate/entities/estimate.entity';
 import { EstimateRevisionStatus } from '@plugins/sales/estimate/enums/estimate-revision-status.enum';
@@ -71,6 +76,54 @@ export class EstimatePricingService {
       const line = await lineOfRevision(manager, revision.id, repo, lineId);
       line.unitCost = dto.unitCost;
       await repo.save(line);
+    });
+  }
+
+  /**
+   * Sets the unit cost of several lines of the revision in the one transaction of `price`: a line
+   * of another revision (404, naming it) or a total beyond the amount cap (400, from the final
+   * recomputation) leaves every cost as it was. The count and duplicate checks run first, so a
+   * bad request takes no lock; specs call this without the pipe.
+   */
+  async setUnitCosts(
+    id: number,
+    dto: BulkPriceBomLinesDto,
+    actor: AuthUserPayload,
+  ): Promise<EstimateRevisionView> {
+    const items = dto.items ?? [];
+    if (items.length < 1 || items.length > MAX_UNIT_COST_ITEMS) {
+      throw new BadRequestException(
+        `A save carries 1 to ${MAX_UNIT_COST_ITEMS} unit costs.`,
+      );
+    }
+    const ids = items.map((item) => item.lineId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('A line appears twice in one save.');
+    }
+    return this.price(id, actor, async ({ manager, revision }) => {
+      const panelIds = new Set(
+        (
+          await manager
+            .getRepository(EstimatePanel)
+            .find({ where: { revisionId: revision.id } })
+        ).map((panel) => panel.id),
+      );
+      const repo = manager.getRepository(EstimateBomLine);
+      const lines = new Map(
+        (await repo.find({ where: { id: In(ids) } }))
+          .filter((line) => panelIds.has(line.panelId))
+          .map((line) => [line.id, line]),
+      );
+      const missing = ids.find((lineId) => !lines.has(lineId));
+      if (missing !== undefined) {
+        throw new NotFoundException(`Line ${missing} not found`);
+      }
+      for (const item of items) {
+        const line = lines.get(item.lineId) as EstimateBomLine;
+        if (line.unitCost === item.unitCost) continue;
+        line.unitCost = item.unitCost;
+        await repo.save(line);
+      }
     });
   }
 
