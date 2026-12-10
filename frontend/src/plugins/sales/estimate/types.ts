@@ -177,6 +177,12 @@ export interface BulkBomLinesDto {
     panelId: number;
     quantity?: number;
     note?: string | null;
+    /** Relinks the line to this catalog item; sent alone, without the three texts. */
+    itemId?: number;
+    /** A free line's own texts; the server refuses them on a line that has an item. */
+    itemName?: string;
+    itemBrand?: string | null;
+    itemUnit?: string;
   }>;
   create?: Array<
     {

@@ -19,7 +19,7 @@ interface FilterableRow {
   isNew: boolean;
 }
 
-/** What a saved line holds in a column; a drafted edit does not change what a filter sees. */
+/** What a line holds in a column; the grid hands over saved lines with their drafted identity laid over. */
 export function filterValue(line: EstimateBomLine, column: GridColumn): string {
   if (column === "quantity") return String(line.quantity);
   return String(line[column] ?? "");

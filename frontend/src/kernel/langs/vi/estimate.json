@@ -102,6 +102,12 @@
     "stockLoading": "Đang tải tồn kho",
     "newLine": "Mới",
     "deleted": "Sẽ xoá khi Lưu",
+    "identityChanged": "Mã vật tư đã đổi, chưa lưu",
+    "codeOf": "Mã {code}",
+    "nameOf": "Tên {code}",
+    "brandOf": "Hãng {code}",
+    "unitOf": "ĐVT {code}",
+    "unknownCode": "Mã không có trong danh mục",
     "notInCatalog": "Chưa có trong catalog",
     "addFreeLine": "Thêm vật tư ngoài catalog",
     "flat": {
@@ -250,6 +256,7 @@
     "reload": "Tải lại",
     "invalid": "Có ô chưa hợp lệ, hãy sửa trước khi lưu.",
     "tooMany": "Chỉ lưu được tối đa {max} thay đổi mỗi lần: hãy bỏ bớt hoặc lưu từng đợt.",
-    "refused": "Máy chủ từ chối lần lưu này (có dòng hoặc tủ không còn trong bản, hoặc dữ liệu không hợp lệ). Hãy tải lại bản dự toán và thử lại."
+    "refused": "Máy chủ từ chối lần lưu này (có dòng hoặc tủ không còn trong bản, hoặc dữ liệu không hợp lệ). Hãy tải lại bản dự toán và thử lại.",
+    "itemGone": "Một vật tư đã chọn không còn trong danh mục. Hãy chọn lại mã ở ô đang đánh dấu."
   }
 }

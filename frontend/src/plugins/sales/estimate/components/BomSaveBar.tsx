@@ -11,12 +11,14 @@ import {
   draftKey,
   newLineIds,
   parseDraft,
+  type BomField,
   type Drafts,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
 
 import type { EstimateEditor } from "@plugins/sales/estimate/hooks/useEstimateEditor";
 import type {
   BulkBomLinesDto,
+  EstimateBomLine,
   EstimateRevision,
 } from "@plugins/sales/estimate/types";
 
@@ -26,11 +28,17 @@ export const BULK_SAVE_MAX_CHANGES = 200;
 interface BomSavePayload {
   /** All four lists are filled by every save, empty ones included. */
   dto: Required<BulkBomLinesDto>;
-  /** Per `update[i]` and `create[i]`, the draft keys behind it, to mark a refused line. */
+  /**
+   * Per `update[i]` and `create[i]`, the draft keys behind it, to mark a refused line. An
+   * update lists quantity, note, code, name, brand, unit (`UPDATE_FIELD_SLOT`); a create, the
+   * first two.
+   */
   updateKeys: string[][];
   createKeys: string[][];
   /** Per `panels[i]`, the draft key of its quantity. */
   panelKeys: string[];
+  /** The code cell of each line sent with an `itemId`, marked when that item is gone (404). */
+  relinkCodeKeys: string[];
   /** Draft keys that hold something the server would refuse; nothing is sent while any exist. */
   invalidKeys: string[];
 }
@@ -55,6 +63,7 @@ export function toBulkPayload(
     updateKeys: [],
     createKeys: [],
     panelKeys: [],
+    relinkCodeKeys: [],
     invalidKeys: [],
   };
 
@@ -85,12 +94,16 @@ export function toBulkPayload(
         payload.dto.delete.push(line.id);
         continue;
       }
-      const quantityKey = draftKey({
-        kind: "bom",
-        id: line.id,
-        field: "quantity",
-      });
-      const noteKey = draftKey({ kind: "bom", id: line.id, field: "note" });
+      const keyOf = (field: BomField) =>
+        draftKey({ kind: "bom", id: line.id, field });
+      const quantityKey = keyOf("quantity");
+      const noteKey = keyOf("note");
+      const [codeKey, nameKey, brandKey, unitKey] = [
+        "itemCode",
+        "itemName",
+        "itemBrand",
+        "itemUnit",
+      ].map((field) => keyOf(field as BomField));
       const change: NonNullable<BulkBomLinesDto["update"]>[number] = {
         id: line.id,
         panelId: panel.id,
@@ -105,9 +118,23 @@ export function toBulkPayload(
         const note = drafts[noteKey].trim();
         if (note !== (line.note ?? "")) change.note = note || null;
       }
-      if (change.quantity !== undefined || change.note !== undefined) {
+      collectIdentity(drafts, line, change, payload, {
+        codeKey,
+        nameKey,
+        brandKey,
+        unitKey,
+        itemIdKey: keyOf("itemId"),
+      });
+      if (Object.keys(change).length > 2) {
         payload.dto.update.push(change);
-        payload.updateKeys.push([quantityKey, noteKey]);
+        payload.updateKeys.push([
+          quantityKey,
+          noteKey,
+          codeKey,
+          nameKey,
+          brandKey,
+          unitKey,
+        ]);
       }
     }
 
@@ -141,12 +168,73 @@ export function toBulkPayload(
   return payload;
 }
 
+/**
+ * What a saved line's identity drafts change. A chosen item travels alone (the server copies its
+ * name, brand, unit and price); the texts travel only for a free line the reader edited by hand.
+ * A typed code that was not turned into a chosen item, and an empty name or unit, are cells the
+ * server would refuse, so they block the save instead.
+ */
+function collectIdentity(
+  drafts: Drafts,
+  line: EstimateBomLine,
+  change: NonNullable<BulkBomLinesDto["update"]>[number],
+  payload: BomSavePayload,
+  keys: {
+    codeKey: string;
+    nameKey: string;
+    brandKey: string;
+    unitKey: string;
+    itemIdKey: string;
+  },
+) {
+  const chosen = drafts[keys.itemIdKey];
+  if (chosen !== undefined) {
+    const itemId = Number(chosen);
+    if (itemId !== line.itemId) {
+      change.itemId = itemId;
+      payload.relinkCodeKeys.push(keys.codeKey);
+    }
+    return;
+  }
+  if (
+    drafts[keys.codeKey] !== undefined &&
+    drafts[keys.codeKey].trim() !== line.itemCode
+  ) {
+    payload.invalidKeys.push(keys.codeKey);
+    return;
+  }
+  if (line.itemId !== null) return;
+
+  const name = drafts[keys.nameKey]?.trim();
+  if (name === "") payload.invalidKeys.push(keys.nameKey);
+  else if (name !== undefined && name !== line.itemName) change.itemName = name;
+  const unit = drafts[keys.unitKey]?.trim();
+  if (unit === "") payload.invalidKeys.push(keys.unitKey);
+  else if (unit !== undefined && unit !== line.itemUnit) change.itemUnit = unit;
+  const brand = drafts[keys.brandKey]?.trim();
+  if (brand !== undefined && brand !== (line.itemBrand ?? "")) {
+    change.itemBrand = brand || null;
+  }
+}
+
 /** Keys the grid Save carries; unit costs and cost lines are committed by their own requests. */
 const isGridKey = (key: string) =>
   key.startsWith("new:") ||
-  /^bom:\d+:(quantity|note)$/.test(key) ||
+  /^bom:\d+:(quantity|note|itemCode|itemId|itemName|itemBrand|itemUnit|itemCost|lookup)$/.test(
+    key,
+  ) ||
   /^del:\d+$/.test(key) ||
   /^panel:\d+:quantity$/.test(key);
+
+/** Where `updateKeys[i]` keeps the key of each field the server names; `itemId` marks the code. */
+const UPDATE_FIELD_SLOT: Record<string, number> = {
+  quantity: 0,
+  note: 1,
+  itemId: 2,
+  itemName: 3,
+  itemBrand: 4,
+  itemUnit: 5,
+};
 
 /**
  * The draft keys the server refused. Production answers `errors: [{ field: "update.0.quantity",
@@ -167,7 +255,10 @@ function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
 
   const keys = new Set<string>();
   for (const path of paths) {
-    const match = /^(update|create|panels)\.(\d+)\.(quantity|note)/.exec(path);
+    const match =
+      /^(update|create|panels)\.(\d+)\.(quantity|note|itemId|itemName|itemBrand|itemUnit)/.exec(
+        path,
+      );
     if (!match) continue;
     const index = Number(match[2]);
     let key: string | undefined;
@@ -176,8 +267,7 @@ function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
     } else {
       const group =
         match[1] === "update" ? payload.updateKeys : payload.createKeys;
-      const [quantityKey, noteKey] = group[index] ?? [];
-      key = match[3] === "quantity" ? quantityKey : noteKey;
+      key = group[index]?.[UPDATE_FIELD_SLOT[match[3]]];
     }
     if (key) keys.add(key);
   }
@@ -203,8 +293,19 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
   // A save over the server's limit is not sent; a refusal that names no cell is told in words.
   const [tooMany, setTooMany] = useState(false);
   const [refused, setRefused] = useState(false);
+  // A relinked item that left the catalog meanwhile (404 with an `itemId` in the request).
+  const [itemGone, setItemGone] = useState(false);
   const { drafts, dirty, edits, canUndo, canRedo, undo, redo } = editor;
   const saving = edits.saveBomLines.isPending;
+  // A typed code still being looked up has no item to send yet: Save waits for the answer.
+  // Only a line that is still in the revision and not marked for deletion can be waited for.
+  const looking = revision.panels.some((panel) =>
+    panel.bomLines.some(
+      (line) =>
+        drafts[`bom:${line.id}:lookup`] !== undefined &&
+        drafts[deleteKey(line.id)] !== "1",
+    ),
+  );
   // The pending flag lags one render behind a fast second click; the ref closes that gap.
   const sending = useRef(false);
 
@@ -238,12 +339,13 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
   }, [undo, redo]);
 
   const save = () => {
-    if (saving || sending.current) return;
+    if (saving || sending.current || looking) return;
     const payload = toBulkPayload(drafts, revision);
     setConflict(false);
     setInvalid(false);
     setTooMany(false);
     setRefused(false);
+    setItemGone(false);
     if (payload.invalidKeys.length > 0) {
       editor.setFailedKeys(new Set(payload.invalidKeys));
       setInvalid(true);
@@ -278,6 +380,11 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
       onError: (error) => {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         if (status === 409) setConflict(true);
+        if (status === 404 && payload.relinkCodeKeys.length > 0) {
+          editor.setFailedKeys(new Set(payload.relinkCodeKeys));
+          setItemGone(true);
+          return;
+        }
         const cells = refusedKeys(error, payload);
         editor.setFailedKeys(new Set(cells));
         // A 400 or 404 that names no cell (a bad list, a line or panel that is gone) has none
@@ -331,7 +438,7 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
           <button
             type="button"
             className="cursor-pointer rounded-md bg-brand px-4 py-1 text-sm font-semibold text-white disabled:cursor-default disabled:opacity-50"
-            disabled={!dirty || saving || !revision.updatedAt}
+            disabled={!dirty || saving || looking || !revision.updatedAt}
             onClick={save}
           >
             {saving ? t("saving") : t("save")}
@@ -351,6 +458,11 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
       {refused ? (
         <p role="alert" className="text-sm text-danger-text">
           {t("refused")}
+        </p>
+      ) : null}
+      {itemGone ? (
+        <p role="alert" className="text-sm text-danger-text">
+          {t("itemGone")}
         </p>
       ) : null}
       {conflict ? (

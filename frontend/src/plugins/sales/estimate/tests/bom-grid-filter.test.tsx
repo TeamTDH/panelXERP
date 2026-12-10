@@ -185,7 +185,7 @@ const noteOf = (id: number) =>
 const codes = () =>
   screen
     .getAllByTestId(/^bom-code-/)
-    .map((cell) => cell.textContent ?? "")
+    .map((cell) => cell.querySelector("input")?.value ?? cell.textContent ?? "")
     .sort();
 const drafts = () => screen.getByTestId("drafts").textContent;
 

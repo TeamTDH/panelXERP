@@ -22,6 +22,7 @@ import {
 } from "@plugins/sales/estimate/utils/cell-colors";
 import {
   draftKey,
+  lineWithDrafts,
   type Drafts,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
 import { bomLineAmount } from "@plugins/sales/estimate/utils/estimate-totals";
@@ -89,7 +90,9 @@ export function EstimateFlatTable({
   const rows = filterRows(allRows, filters, (row: GridRow) =>
     hasUnsavedEdit(drafts, row),
   );
-  const savedLines = panels.flatMap((panel) => panel.bomLines);
+  const savedLines = panels.flatMap((panel) =>
+    panel.bomLines.map((line) => lineWithDrafts(line, drafts)),
+  );
   const columnCount = 7 + (showStock ? 3 : 0) + (canSeePrice ? 2 : 0);
 
   const setColumnFilter = (
@@ -191,13 +194,14 @@ export function EstimateFlatTable({
                 drafts[draftKey({ kind, id: line.id, field: "note" })] ??
                 line.note ??
                 "";
-              const unitCost = isNew
-                ? (line.unitCost ?? 0)
-                : (drafts[
-                    draftKey({ kind: "bom", id: line.id, field: "unitCost" })
-                  ] ??
-                  line.unitCost ??
-                  0);
+              const unitCost =
+                isNew || `bom:${line.id}:itemId` in drafts
+                  ? (line.unitCost ?? 0)
+                  : (drafts[
+                      draftKey({ kind: "bom", id: line.id, field: "unitCost" })
+                    ] ??
+                    line.unitCost ??
+                    0);
               const figures =
                 line.itemId !== null
                   ? stock.byItem.get(line.itemId)

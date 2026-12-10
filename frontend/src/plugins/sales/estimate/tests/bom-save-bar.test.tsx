@@ -491,6 +491,104 @@ describe("toBulkPayload", () => {
 });
 
 /** The bar on a real editor, so a test can seed drafts the grid will create in a later task. */
+describe("toBulkPayload with identity drafts", () => {
+  const base = detail().current as unknown as EstimateRevision;
+  /** Line 12 becomes a free line named "Old" (brand ABB, unit m). */
+  const revision = {
+    ...base,
+    panels: base.panels.map((panel, index) =>
+      index === 0
+        ? {
+            ...panel,
+            bomLines: panel.bomLines.map((entry) =>
+              entry.id === 12
+                ? {
+                    ...entry,
+                    itemId: null,
+                    itemCode: "",
+                    itemName: "Old",
+                    itemBrand: "ABB",
+                    itemUnit: "m",
+                  }
+                : entry,
+            ),
+          }
+        : panel,
+    ),
+  } as EstimateRevision;
+  const update = (drafts: Record<string, string>) =>
+    toBulkPayload(drafts, revision);
+
+  it("sends only itemId for a chosen item, with the quantity and note", () => {
+    const payload = update({
+      "bom:11:itemId": "501",
+      "bom:11:itemCode": "ABB-1",
+      "bom:11:itemName": "Breaker",
+      "bom:11:itemUnit": "Bộ",
+      "bom:11:itemCost": "2500",
+      "bom:11:quantity": "10",
+    });
+
+    expect(payload.dto.update).toEqual([
+      { id: 11, panelId: 1, quantity: 10, itemId: 501 },
+    ]);
+    expect(payload.invalidKeys).toEqual([]);
+    expect(payload.relinkCodeKeys).toEqual(["bom:11:itemCode"]);
+  });
+
+  it("sends the changed texts of a free line, trimmed, and nothing equal to the saved ones", () => {
+    const payload = update({
+      "bom:12:itemName": "  Cable 2 ",
+      "bom:12:itemBrand": "   ",
+      "bom:12:itemUnit": " m ",
+    });
+
+    expect(payload.dto.update).toEqual([
+      { id: 12, panelId: 1, itemName: "Cable 2", itemBrand: null },
+    ]);
+  });
+
+  it("sends only itemId when a free line has both an item and texts", () => {
+    const payload = update({
+      "bom:12:itemId": "501",
+      "bom:12:itemName": "Other",
+    });
+
+    expect(payload.dto.update).toEqual([{ id: 12, panelId: 1, itemId: 501 }]);
+  });
+
+  it("sends nothing for the item the line already has", () => {
+    const payload = update({
+      "bom:11:itemId": "111",
+      "bom:11:itemCode": "CB-3X4",
+      "bom:11:itemName": "Cable 3x4",
+    });
+
+    expect(payload.dto.update).toEqual([]);
+    expect(payload.invalidKeys).toEqual([]);
+  });
+
+  it("marks a changed code with no chosen item, and an empty name or unit", () => {
+    expect(update({ "bom:11:itemCode": "ZZ" }).invalidKeys).toEqual([
+      "bom:11:itemCode",
+    ]);
+    expect(update({ "bom:12:itemCode": "ZZ" }).invalidKeys).toEqual([
+      "bom:12:itemCode",
+    ]);
+    expect(
+      update({ "bom:12:itemName": "  ", "bom:12:itemUnit": "" }).invalidKeys,
+    ).toEqual(["bom:12:itemName", "bom:12:itemUnit"]);
+    expect(update({ "bom:11:itemCode": "CB-3X4" }).invalidKeys).toEqual([]);
+  });
+
+  it("ignores the identity drafts of a line marked for deletion", () => {
+    const payload = update({ "del:11": "1", "bom:11:itemCode": "ZZ" });
+
+    expect(payload.invalidKeys).toEqual([]);
+    expect(payload.dto.delete).toEqual([11]);
+  });
+});
+
 describe("the Save bar with deletions and panel quantities", () => {
   const control = {
     editor: null as unknown as ReturnType<typeof useEstimateEditor>,
@@ -535,6 +633,25 @@ describe("the Save bar with deletions and panel quantities", () => {
       </QueryClientProvider>,
     );
   }
+  /** Line 12 becomes a free line. */
+  const freeRevision = () => {
+    const base = detail().current as unknown as EstimateRevision;
+    return {
+      ...base,
+      panels: base.panels.map((panel, index) =>
+        index === 0
+          ? {
+              ...panel,
+              bomLines: panel.bomLines.map((entry) =>
+                entry.id === 12
+                  ? { ...entry, itemId: null, itemCode: "" }
+                  : entry,
+              ),
+            }
+          : panel,
+      ),
+    } as EstimateRevision;
+  };
   const seed = (entries: Record<string, string>) =>
     act(() => control.editor.setDrafts(entries));
   const drafts = () =>
@@ -716,5 +833,130 @@ describe("the Save bar with deletions and panel quantities", () => {
     await act(async () => finish({ data: detail().current }));
 
     await waitFor(() => expect(drafts()).toEqual({ "del:12": "1" }));
+  });
+  it("maps update.N.itemId and update.N.itemName to the cells of the lines sent", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          errors: [
+            { field: "update.0.itemId", message: "bad" },
+            { field: "update.1.itemName", message: "bad" },
+          ],
+        },
+      },
+    });
+    renderBar(freeRevision());
+    seed({
+      "bom:11:itemId": "501",
+      "bom:11:itemCode": "ABB-1",
+      "bom:12:itemName": "New name",
+    });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(screen.getByTestId("failed").textContent).toBe(
+        "bom:11:itemCode,bom:12:itemName",
+      ),
+    );
+  });
+
+  it("leaves no identity, cost or lookup key after a save, and the bar reads clean", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    renderBar();
+    seed({
+      "bom:11:itemId": "501",
+      "bom:11:itemCode": "ABB-1",
+      "bom:11:itemName": "Breaker",
+      "bom:11:itemBrand": "",
+      "bom:11:itemUnit": "Bộ",
+      "bom:11:itemCost": "2500",
+    });
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(drafts()).toEqual({}));
+    expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument();
+    expect(sentBody().update).toEqual([{ id: 11, panelId: 1, itemId: 501 }]);
+  });
+
+  it("keeps an identity typed while the save is in flight", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    apiPatch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderBar();
+    seed({ "bom:11:itemId": "501", "bom:11:itemCode": "ABB-1" });
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    seed({ "bom:12:itemCode": "ZZ" });
+    await act(async () => finish({ data: detail().current }));
+
+    await waitFor(() => expect(drafts()).toEqual({ "bom:12:itemCode": "ZZ" }));
+  });
+
+  it("marks the code of every relinked line when the server answers 404", async () => {
+    apiPatch.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 404, data: { message: "Item not found" } },
+    });
+    renderBar();
+    seed({
+      "bom:11:itemId": "501",
+      "bom:11:itemCode": "ABB-1",
+      "bom:12:itemId": "502",
+      "bom:12:itemCode": "ABB-2",
+    });
+
+    fireEvent.click(saveButton());
+
+    await screen.findByText(viEstimate.save.itemGone);
+    expect(screen.getByTestId("failed").textContent).toBe(
+      "bom:11:itemCode,bom:12:itemCode",
+    );
+  });
+
+  it("locks Save while a code lookup is pending", async () => {
+    renderBar();
+    seed({ "bom:11:itemCode": "ABB", "bom:11:lookup": "1" });
+
+    expect(saveButton()).toBeDisabled();
+    expect(apiPatch).not.toHaveBeenCalled();
+
+    act(() => control.editor.removeDrafts(["bom:11:lookup"]));
+    expect(saveButton()).not.toBeDisabled();
+  });
+
+  it("does not wait for a lookup of a line that is gone or marked for deletion", async () => {
+    renderBar();
+    seed({ "bom:999:lookup": "1", "bom:11:lookup": "1", "del:11": "1" });
+
+    expect(saveButton()).not.toBeDisabled();
+  });
+
+  it("drops a typed unit cost of a line being relinked instead of saving it", async () => {
+    renderBar();
+    seed({ "bom:11:itemId": "501", "bom:11:unitCost": "77" });
+
+    act(() =>
+      control.editor.commit({ kind: "bom", id: 11, field: "unitCost" }, 24500),
+    );
+
+    expect(apiPatch).not.toHaveBeenCalled();
+    expect(drafts()).toEqual({ "bom:11:itemId": "501" });
+  });
+
+  it("takes the red mark off a key written or removed through setDrafts and removeDrafts", async () => {
+    renderBar();
+    act(() => control.editor.setFailedKeys(new Set(["bom:11:itemCode"])));
+    expect(screen.getByTestId("failed").textContent).toBe("bom:11:itemCode");
+
+    seed({ "bom:11:itemCode": "X" });
+    expect(screen.getByTestId("failed").textContent).toBe("");
+
+    act(() => control.editor.setFailedKeys(new Set(["bom:11:itemCode"])));
+    act(() => control.editor.removeDrafts(["bom:11:itemCode"]));
+    expect(screen.getByTestId("failed").textContent).toBe("");
   });
 });

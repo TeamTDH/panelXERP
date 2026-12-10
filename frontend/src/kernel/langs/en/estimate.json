@@ -102,6 +102,12 @@
     "stockLoading": "Loading stock",
     "newLine": "New",
     "deleted": "Deleted on Save",
+    "identityChanged": "Item changed, not saved yet",
+    "codeOf": "Code {code}",
+    "nameOf": "Name {code}",
+    "brandOf": "Brand {code}",
+    "unitOf": "Unit {code}",
+    "unknownCode": "Code is not in the catalog",
     "notInCatalog": "Not in catalog",
     "addFreeLine": "Add material not in catalog",
     "flat": {
@@ -250,6 +256,7 @@
     "reload": "Reload",
     "invalid": "Some cells are invalid; fix them before saving.",
     "tooMany": "A save carries at most {max} changes: drop some or save in turns.",
-    "refused": "The server refused this save (a line or a panel is no longer in the estimate, or the data is invalid). Reload the estimate and try again."
+    "refused": "The server refused this save (a line or a panel is no longer in the estimate, or the data is invalid). Reload the estimate and try again.",
+    "itemGone": "A chosen item is no longer in the catalog. Pick the code again in the marked cell."
   }
 }

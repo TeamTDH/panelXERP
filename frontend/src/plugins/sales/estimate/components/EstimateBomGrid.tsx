@@ -18,6 +18,7 @@ import { EstimateCodeCell } from "@plugins/sales/estimate/components/EstimateCod
 import { EstimateColumnFilter } from "@plugins/sales/estimate/components/EstimateColumnFilter";
 import { EstimateFreeLineForm } from "@plugins/sales/estimate/components/EstimateFreeLineForm";
 import { EstimateItemPicker } from "@plugins/sales/estimate/components/EstimateItemPicker";
+import { EstimateLineCodeCell } from "@plugins/sales/estimate/components/EstimateLineCodeCell";
 import {
   BOM_QUANTITY_DECIMALS,
   ESTIMATE_NOTE_MAX,
@@ -39,6 +40,8 @@ import {
 import {
   deleteKey,
   draftKey,
+  identityKeys,
+  lineWithDrafts,
   newLineIds,
   type DraftField,
   type Drafts,
@@ -156,14 +159,13 @@ export function requiredByItem(
     for (const line of panel.bomLines) {
       // A free-hand line has no catalog item, so there is no stock to compare it with, and a
       // line marked for deletion needs nothing.
-      if (line.itemId === null || drafts[deleteKey(line.id)] === "1") continue;
+      // The item is the one the line is being relinked to, when it is.
+      const { itemId } = lineWithDrafts(line, drafts);
+      if (itemId === null || drafts[deleteKey(line.id)] === "1") continue;
       const need = toDecimal(
         drafts[`bom:${line.id}:quantity`] ?? line.quantity,
       ).mul(panelQuantity);
-      required.set(
-        line.itemId,
-        (required.get(line.itemId) ?? new Decimal(0)).add(need),
-      );
+      required.set(itemId, (required.get(itemId) ?? new Decimal(0)).add(need));
     }
     // A line typed or pasted in and not saved yet needs stock like a saved one.
     for (const id of newLineIds(drafts, panel.id)) {
@@ -186,7 +188,11 @@ export interface GridRow {
 /** The saved lines of a panel, then the lines typed or pasted in that Save has not stored yet. */
 export function gridRows(panel: EstimatePanel, drafts: Drafts): GridRow[] {
   return [
-    ...panel.bomLines.map((line) => ({ line, isNew: false })),
+    // A saved line shows its drafted identity, so every surface reads the same values.
+    ...panel.bomLines.map((line) => ({
+      line: lineWithDrafts(line, drafts),
+      isNew: false,
+    })),
     ...newLineIds(drafts, panel.id).map((id) => ({
       isNew: true,
       line: {
@@ -213,6 +219,7 @@ export function hasUnsavedEdit(drafts: Drafts, row: GridRow): boolean {
     !row.isNew &&
     (`bom:${row.line.id}:quantity` in drafts ||
       `bom:${row.line.id}:note` in drafts ||
+      identityKeys(row.line.id).some((key) => key in drafts) ||
       deleteKey(row.line.id) in drafts)
   );
 }
@@ -229,9 +236,10 @@ export function revisionItemIds(
 ): number[] {
   return [
     ...panels.flatMap((entry) =>
-      entry.bomLines.flatMap((line) =>
-        line.itemId === null ? [] : [line.itemId],
-      ),
+      entry.bomLines.flatMap((line) => {
+        const { itemId } = lineWithDrafts(line, drafts);
+        return itemId === null ? [] : [itemId];
+      }),
     ),
     // Unsaved new lines need their stock read too.
     ...Object.keys(drafts).flatMap((key) =>
@@ -745,7 +753,10 @@ export function EstimateBomGrid({
   const columnFilter = (column: GridColumn, label: string) => (
     <EstimateColumnFilter
       label={label}
-      values={distinctValues(panel.bomLines, column)}
+      values={distinctValues(
+        panel.bomLines.map((line) => lineWithDrafts(line, drafts)),
+        column,
+      )}
       selected={filters[column]}
       onChange={(next) => setColumnFilter(column, next)}
     />
@@ -950,12 +961,45 @@ export function EstimateBomGrid({
   };
 
   /** A code, name, brand or unit cell: selectable and copyable, focusable for the keyboard. */
-  const identityProps = (row: number, col: number) => ({
-    "data-cell-color": colorAt(row, col),
-    ...(editable
-      ? { tabIndex: 0, ...cellProps({ row, col }), ...tdProps({ row, col }) }
-      : {}),
-  });
+  // `withInput`: the cell holds an input that is the grid cell, so the td is not focusable itself.
+  const identityProps = (row: number, col: number, withInput = false) => {
+    const base = { "data-cell-color": colorAt(row, col) };
+    if (!editable) return base;
+    if (withInput) return { ...base, ...tdProps({ row, col }) };
+    return {
+      ...base,
+      tabIndex: 0,
+      ...cellProps({ row, col }),
+      ...tdProps({ row, col }),
+    };
+  };
+
+  /** The text field of the name, brand or unit of a free line, kept in the draft until Save. */
+  const identityInput = (
+    line: EstimateBomLine,
+    field: "itemName" | "itemBrand" | "itemUnit",
+    col: number,
+    rowIndex: number,
+    labelKey: "nameOf" | "brandOf" | "unitOf",
+    name: string,
+  ) => {
+    const key = draftKey({ kind: "bom", id: line.id, field });
+    const value = line[field] ?? "";
+    const empty = field !== "itemBrand" && value.trim() === "";
+    return (
+      <input
+        type="text"
+        aria-label={t(`bom.${labelKey}`, { code: name })}
+        aria-invalid={empty || failedKeys.has(key) || undefined}
+        className={`w-full min-w-20 rounded-md border bg-surface-primary px-2 py-1 text-sm ${empty || failedKeys.has(key) ? "border-danger-text" : "border-border-secondary"}`}
+        value={value}
+        onChange={(event) =>
+          setDraft({ kind: "bom", id: line.id, field }, event.target.value)
+        }
+        {...cellProps({ row: rowIndex, col })}
+      />
+    );
+  };
   const identityClass = (row: number, col: number, extra = "") =>
     [
       CELL,
@@ -1177,15 +1221,27 @@ export function EstimateBomGrid({
                   id: line.id,
                   field: "unitCost",
                 } as const;
-                const unitCost = isNew
-                  ? (line.unitCost ?? 0)
-                  : (drafts[draftKey(unitCostField)] ?? line.unitCost ?? 0);
+                // A line being relinked is priced by its new item: the price typed over it is not kept.
+                const relinking = `bom:${line.id}:itemId` in drafts;
+                const identityChanged =
+                  !isNew && identityKeys(line.id).some((key) => key in drafts);
+                const unitCost =
+                  isNew || relinking
+                    ? (line.unitCost ?? 0)
+                    : (drafts[draftKey(unitCostField)] ?? line.unitCost ?? 0);
                 const note = drafts[draftKey(noteField)] ?? line.note ?? "";
 
                 const aiPending = line.isAiGenerated && !line.isVerified;
                 const deleted = isDeletedRow(drafts, rows[rowIndex]);
                 // A free-hand line has no code, so its name stands in where the code names it.
                 const lineName = line.itemCode || line.itemName;
+                // A saved row that is not marked for deletion takes the identity by hand: the
+                // code relinks it, and a free line's name, brand and unit are typed.
+                const editIdentity = editable && !isNew && !deleted;
+                const editText = editIdentity && line.itemId === null;
+                const saved = panel.bomLines.find(
+                  (entry) => entry.id === line.id,
+                );
 
                 return (
                   <tr
@@ -1200,20 +1256,48 @@ export function EstimateBomGrid({
                     }
                     data-ai-unverified={aiPending ? "true" : undefined}
                     data-deleted={deleted ? "true" : undefined}
+                    data-identity-changed={identityChanged ? "true" : undefined}
                   >
                     <td
                       className={identityClass(rowIndex, 0, "font-mono")}
                       data-testid={`bom-code-${line.id}`}
-                      {...identityProps(rowIndex, 0)}
+                      title={
+                        identityChanged ? t("bom.identityChanged") : undefined
+                      }
+                      {...identityProps(rowIndex, 0, editIdentity)}
                     >
-                      {line.itemCode || t("emptyValue")}
+                      {editIdentity ? (
+                        <EstimateLineCodeCell
+                          lineId={line.id}
+                          savedItemId={saved?.itemId ?? null}
+                          savedCode={saved?.itemCode ?? ""}
+                          editor={editor}
+                          canSeePrice={canSeePrice}
+                          label={t("bom.codeOf", {
+                            code: saved?.itemCode || saved?.itemName || "",
+                          })}
+                          unknownText={t("bom.unknownCode")}
+                          cell={cellProps({ row: rowIndex, col: 0 })}
+                        />
+                      ) : (
+                        line.itemCode || t("emptyValue")
+                      )}
                     </td>
                     <td
                       className={identityClass(rowIndex, 1)}
                       data-testid={`bom-name-${line.id}`}
-                      {...identityProps(rowIndex, 1)}
+                      {...identityProps(rowIndex, 1, editText)}
                     >
-                      {line.itemName}
+                      {editText
+                        ? identityInput(
+                            line,
+                            "itemName",
+                            1,
+                            rowIndex,
+                            "nameOf",
+                            saved?.itemName ?? "",
+                          )
+                        : line.itemName}
                       {isNew ? (
                         <span className={`${NEW_BADGE} ml-2`}>
                           {t("bom.newLine")}
@@ -1266,16 +1350,34 @@ export function EstimateBomGrid({
                     <td
                       className={identityClass(rowIndex, 2)}
                       data-testid={`bom-brand-${line.id}`}
-                      {...identityProps(rowIndex, 2)}
+                      {...identityProps(rowIndex, 2, editText)}
                     >
-                      {line.itemBrand || t("emptyValue")}
+                      {editText
+                        ? identityInput(
+                            line,
+                            "itemBrand",
+                            2,
+                            rowIndex,
+                            "brandOf",
+                            saved?.itemName ?? "",
+                          )
+                        : line.itemBrand || t("emptyValue")}
                     </td>
                     <td
                       className={identityClass(rowIndex, 3)}
                       data-testid={`bom-unit-${line.id}`}
-                      {...identityProps(rowIndex, 3)}
+                      {...identityProps(rowIndex, 3, editText)}
                     >
-                      {line.itemUnit}
+                      {editText
+                        ? identityInput(
+                            line,
+                            "itemUnit",
+                            3,
+                            rowIndex,
+                            "unitOf",
+                            saved?.itemName ?? "",
+                          )
+                        : line.itemUnit}
                     </td>
                     <td
                       className={`${NUMBER_CELL} ${cellBackground(rowIndex, QUANTITY_COL)}`}
@@ -1329,7 +1431,7 @@ export function EstimateBomGrid({
                               })}
                               className="w-32 text-right"
                               value={unitCost}
-                              readOnly={deleted}
+                              readOnly={deleted || relinking}
                               decimalScale={MONEY_DECIMALS}
                               allowNegative={false}
                               max={ESTIMATE_UNIT_COST_MAX}

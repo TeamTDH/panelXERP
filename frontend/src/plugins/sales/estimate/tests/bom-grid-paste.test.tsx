@@ -140,8 +140,11 @@ const quantityOf = (id: number) =>
 const noteOf = (id: number) =>
   screen.getByLabelText(`Ghi chú VT-${id}`) as HTMLInputElement;
 
-const identity = (column: "code" | "name" | "brand" | "unit", id: number) =>
-  screen.getByTestId(`bom-${column}-${id}`);
+// The code of a saved line is a text field inside its cell: that field is the grid cell.
+const identity = (column: "code" | "name" | "brand" | "unit", id: number) => {
+  const cell = screen.getByTestId(`bom-${column}-${id}`);
+  return cell.querySelector<HTMLElement>("input") ?? cell;
+};
 
 /** Pastes `text` while the first cell of the grid is active. */
 function pasteAt(input: HTMLElement, text: string) {
@@ -420,7 +423,7 @@ describe("EstimateBomGrid clipboard", () => {
     // Quantity and note take their values; the four identity cells are left alone.
     expect(quantityOf(1).value).toBe("7");
     expect(noteOf(1).value).toBe("note one");
-    expect(identity("code", 1).textContent).toBe("VT-1");
+    expect((identity("code", 1) as HTMLInputElement).value).toBe("VT-1");
     expect(identity("name", 1).textContent).toContain("Item 1");
     expect(screen.getByRole("status").textContent).toContain(
       "Đã bỏ qua 4 ô mã, tên, hãng, ĐVT",
@@ -444,7 +447,7 @@ describe("EstimateBomGrid clipboard", () => {
     expect(stepCalls.value).toBe(0);
     expect(noteOf(1).value).toBe("");
     expect(noteOf(2).value).toBe("");
-    expect(identity("code", 2).textContent).toBe("VT-2");
+    expect((identity("code", 2) as HTMLInputElement).value).toBe("VT-2");
     expect(screen.getByRole("status").textContent).toContain(
       "Đã bỏ qua 3 ô mã, tên, hãng, ĐVT",
     );

@@ -8,6 +8,7 @@ import {
   draftKey,
   parseDraft,
   type DraftField,
+  type Drafts,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
 
 /** A quantity must be above zero; a cost may be zero. Panels are counted in whole units. */
@@ -40,6 +41,12 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     });
   };
 
+  const clearMarks = (keys: readonly string[]) =>
+    setFailedKeys((current) => {
+      const next = new Set([...current].filter((key) => !keys.includes(key)));
+      return next.size === current.size ? current : next;
+    });
+
   const drop = (field: DraftField) => history.discard(draftKey(field));
 
   /** Saves the typed value of a cell when it differs from the saved `saved`, else reverts it. */
@@ -56,6 +63,16 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     }
     const raw = drafts[draftKey(field)];
     if (raw === undefined) return;
+    // A line being relinked takes its price from the new item on Save: a typed price would be
+    // overwritten there, so it is not saved on its own.
+    if (
+      field.kind === "bom" &&
+      field.field === "unitCost" &&
+      drafts[`bom:${field.id}:itemId`] !== undefined
+    ) {
+      drop(field);
+      return;
+    }
     const value = parseDraft(raw, parseOptionsOf(field));
     if (value === null || value === saved) {
       drop(field);
@@ -86,16 +103,20 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     drafts,
     setDraft,
     /** Fills several cells as one undo step. */
-    setDrafts: history.setMany,
+    setDrafts: (entries: Drafts | ((present: Drafts) => Drafts)) => {
+      history.setMany(entries);
+      // A function writes keys it computes from the present (new lines), which are never marked.
+      if (typeof entries !== "function") clearMarks(Object.keys(entries));
+    },
     /** Removes several entries as one undo step (a line that was never saved, a panel's drafts). */
-    removeDrafts: history.removeMany,
+    removeDrafts: (keys: readonly string[], entries: Drafts = {}) => {
+      history.removeMany(keys, entries);
+      clearMarks([...keys, ...Object.keys(entries)]);
+    },
     /** Drops entries whose value was saved elsewhere: no undo step, and undo cannot bring them back. */
     discardDrafts: (keys: readonly string[]) => {
       keys.forEach(history.discard);
-      setFailedKeys((current) => {
-        const next = new Set([...current].filter((key) => !keys.includes(key)));
-        return next.size === current.size ? current : next;
-      });
+      clearMarks(keys);
     },
     undo: history.undo,
     redo: history.redo,

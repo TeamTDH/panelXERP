@@ -16,7 +16,7 @@ import { ItemPermission } from "@plugins/catalog/item/permissions/item-permissio
 import { ESTIMATE_PANEL_QUANTITY_MAX } from "@plugins/sales/estimate/constants";
 import {
   draftKey,
-  newLineIds,
+  panelDraftKeys,
   panelFigures,
   parseDraft,
 } from "@plugins/sales/estimate/utils/estimate-drafts";
@@ -109,25 +109,8 @@ export function EstimateEditor({
 
   /** Drops the drafts of `target`: its quantity only, or with its lines too once it is gone. */
   const dropPanelDrafts = (target: EstimatePanel, withLines: boolean) => {
-    const own = [`panel:${target.id}:quantity`];
-    if (withLines) {
-      for (const line of target.bomLines) {
-        own.push(`del:${line.id}`);
-        for (const field of ["quantity", "note", "unitCost"]) {
-          own.push(`bom:${line.id}:${field}`);
-        }
-      }
-      for (const cost of target.costLines ?? []) {
-        own.push(`cost:${cost.id}:amount`);
-      }
-      for (const id of newLineIds(drafts, target.id)) {
-        own.push(
-          ...Object.keys(drafts).filter((key) => key.startsWith(`new:${id}:`)),
-        );
-      }
-    }
     // Not filtered by `drafts`: those are the values of the render that opened the dialog.
-    discardDrafts(own);
+    discardDrafts(panelDraftKeys(target, drafts, withLines));
   };
 
   return (

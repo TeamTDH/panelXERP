@@ -54,39 +54,25 @@ function newLineEntries(
 }
 
 /** The catalog item whose code is exactly `code` (case aside), or `null`. shortcut: reads the first 50 hits of the search, so an exact code ranked beyond them reads as unknown; page on if the catalog grows that dense. */
-async function findByCode(code: string): Promise<Item | null> {
+export async function findByCode(code: string): Promise<Item | null> {
   const page = await fetchItemPickerPage({ page: 1, limit: 50, search: code });
   const wanted = code.toUpperCase();
   return page.data.find((item) => item.code.toUpperCase() === wanted) ?? null;
 }
 
 /**
- * The Code cell of a new line: typing suggests catalog items, choosing one adds a draft line with
- * its name, brand and unit; pasting a column of codes adds a draft line per code the catalog
- * knows and marks the cell when some are not in it.
+ * The catalog items that match `text`, searched a moment after the last key, with the one the
+ * arrows are on. Only the latest search may fill the list; an older, slower answer is dropped.
  */
-export function EstimateCodeCell({
-  panelId,
-  onAdd,
-  disabled,
-}: EstimateCodeCellProps) {
-  const t = useTranslations("estimate.bom.codeCell");
-  const listId = useId();
-  const [text, setText] = useState("");
+export function useItemSuggestions(text: string, enabled = true) {
   const [suggestions, setSuggestions] = useState<Item[]>([]);
   const [active, setActive] = useState(0);
-  const [report, setReport] = useState<{
-    unknown: string[];
-    skipped: number;
-    failed: boolean;
-  } | null>(null);
-  // Only the latest search may fill the list; an older, slower answer is dropped.
   const searchId = useRef(0);
 
   useEffect(() => {
     const search = text.trim();
     const current = ++searchId.current;
-    if (!search) return;
+    if (!enabled || !search) return;
     const timer = setTimeout(() => {
       fetchItemPickerPage({ page: 1, limit: SUGGESTION_LIMIT, search })
         .then((page) => {
@@ -102,12 +88,41 @@ export function EstimateCodeCell({
       clearTimeout(timer);
       searchId.current += 1;
     };
-  }, [text]);
+  }, [text, enabled]);
+
+  /** Empties the list and drops any search still on its way. */
+  const clear = () => {
+    searchId.current += 1;
+    setSuggestions([]);
+  };
+
+  return { suggestions, active, setActive, clear };
+}
+
+/**
+ * The Code cell of a new line: typing suggests catalog items, choosing one adds a draft line with
+ * its name, brand and unit; pasting a column of codes adds a draft line per code the catalog
+ * knows and marks the cell when some are not in it.
+ */
+export function EstimateCodeCell({
+  panelId,
+  onAdd,
+  disabled,
+}: EstimateCodeCellProps) {
+  const t = useTranslations("estimate.bom.codeCell");
+  const listId = useId();
+  const [text, setText] = useState("");
+  const [report, setReport] = useState<{
+    unknown: string[];
+    skipped: number;
+    failed: boolean;
+  } | null>(null);
+  const { suggestions, active, setActive, clear } = useItemSuggestions(text);
 
   const choose = (item: Item) => {
     onAdd((present) => newLineEntries(panelId, present, [item]));
     setText("");
-    setSuggestions([]);
+    clear();
     setReport(null);
   };
 
@@ -123,8 +138,7 @@ export function EstimateCodeCell({
       event.preventDefault();
       choose(suggestions[active]);
     } else if (event.key === "Escape") {
-      searchId.current += 1;
-      setSuggestions([]);
+      clear();
     }
   };
 
@@ -158,7 +172,7 @@ export function EstimateCodeCell({
       onAdd((present) => newLineEntries(panelId, present, items));
     }
     setText("");
-    setSuggestions([]);
+    clear();
     setReport({
       unknown: codes.filter((_, index) => found[index] === null),
       skipped: column.length - codes.length,
@@ -187,7 +201,7 @@ export function EstimateCodeCell({
         onChange={(event) => {
           setText(event.target.value);
           // The list belongs to the text before this key: Enter must not pick from it.
-          setSuggestions([]);
+          clear();
           setReport(null);
         }}
         onKeyDown={onKeyDown}

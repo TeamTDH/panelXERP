@@ -132,8 +132,11 @@ const quantityOf = (id: number) =>
   screen.getByLabelText(`Số lượng VT-${id}`) as HTMLInputElement;
 const noteOf = (id: number) =>
   screen.getByLabelText(`Ghi chú VT-${id}`) as HTMLInputElement;
-const identity = (column: "code" | "name" | "brand" | "unit", id: number) =>
-  screen.getByTestId(`bom-${column}-${id}`);
+// The code of a saved line is a text field inside its cell: that field is the grid cell.
+const identity = (column: "code" | "name" | "brand" | "unit", id: number) => {
+  const cell = screen.getByTestId(`bom-${column}-${id}`);
+  return cell.querySelector<HTMLElement>("input") ?? cell;
+};
 const selected = (element: HTMLElement) =>
   element.closest("td")?.getAttribute("data-selected") === "true";
 

@@ -120,11 +120,15 @@ export function useDraftHistory() {
       const { [key]: _removed, ...rest } = drafts;
       return rest;
     };
-    setHistory(({ past, present, future }) => ({
-      past: past.map(without),
-      present: without(present),
-      future: future.map(without),
-    }));
+    setHistory(({ past, present, future }) => {
+      const next = without(present);
+      // A state that now equals its neighbour would be an undo step that changes nothing.
+      return {
+        past: compact(past.map(without), next, false),
+        present: next,
+        future: compact(future.map(without), next, true),
+      };
+    });
   }, []);
 
   const undo = useCallback(() => {
