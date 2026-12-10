@@ -59,6 +59,9 @@ export const estimateApiRoutes = {
   /** Colors or clears cells of BOM lines; a color moves no figure and no `updatedAt`. */
   cellColors: (id: number | string) =>
     `/sales/estimates/${id}/bom-lines/colors`,
+  /** Sets the unit cost of several lines at once, all or nothing. */
+  bulkUnitCosts: (id: number | string) =>
+    `/sales/estimates/${id}/bom-lines/unit-costs/bulk`,
   unitCost: (id: number | string, lineId: number | string) =>
     `/sales/estimates/${id}/bom-lines/${lineId}/unit-cost`,
   verifyBomLine: (id: number | string, lineId: number | string) =>

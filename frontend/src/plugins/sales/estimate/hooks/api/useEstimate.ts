@@ -29,8 +29,8 @@ import {
   completeEstimatePricing,
   reviseEstimate,
   saveBomLines,
+  saveUnitCosts,
   saveCellColors,
-  setBomLineUnitCost,
   submitEstimate,
   updateBomLine,
   updateCostLine,
@@ -47,13 +47,13 @@ import { requestQueryKeys } from "@plugins/sales/request/constants";
 
 import type {
   BulkBomLinesDto,
+  BulkUnitCostsDto,
   CreateBomLineDto,
   CreateCostLineDto,
   CreatePanelDto,
   EstimateDetail,
   EstimateListParams,
   EstimateRevision,
-  PriceBomLineDto,
   UpdateBomLineDto,
   UpdateCostLineDto,
   UpdatePanelDto,
@@ -257,6 +257,10 @@ export function useEstimateEdits(estimateId: number, revisionKey?: number) {
       mutationFn: (data: BulkBomLinesDto) => saveBomLines(estimateId, data),
       ...options,
     }),
+    saveUnitCosts: useMutationFeedback({
+      mutationFn: (data: BulkUnitCostsDto) => saveUnitCosts(estimateId, data),
+      ...options,
+    }),
     // A color changes no figure and no `updatedAt`: only the colors are patched into the cache,
     // so a refetch or a whole-revision swap never lands under the draft being typed.
     saveCellColors: useMutationFeedback({
@@ -273,11 +277,6 @@ export function useEstimateEdits(estimateId: number, revisionKey?: number) {
                 }
               : previous,
         ),
-    }),
-    setUnitCost: useMutationFeedback({
-      mutationFn: (input: { lineId: number; data: PriceBomLineDto }) =>
-        setBomLineUnitCost(estimateId, input.lineId, input.data),
-      ...options,
     }),
     verifyBomLine: useMutationFeedback({
       mutationFn: (lineId: number) => verifyBomLine(estimateId, lineId),

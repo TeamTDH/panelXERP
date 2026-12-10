@@ -227,19 +227,21 @@ describe("pricing a submitted estimate", () => {
     expect(screen.getByText(viEstimate.pricing.awaiting)).toBeInTheDocument();
   });
 
-  it("sends a typed unit cost to the pricing route, never to the draft BOM route", async () => {
+  it("keeps a typed unit cost in the draft on blur and sends it to the pricing route only on Save", async () => {
     apiPatch.mockResolvedValue({ data: detail().current });
     renderPage();
 
     const input = await screen.findByLabelText("Đơn giá GLAND");
     fireEvent.change(input, { target: { value: "15000" } });
-    expect(apiPatch).not.toHaveBeenCalled();
     fireEvent.blur(input);
+    expect(apiPatch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: viEstimate.save.save }));
 
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
     expect(apiPatch).toHaveBeenCalledWith(
-      "/sales/estimates/7/bom-lines/12/unit-cost",
-      { unitCost: 15000 },
+      "/sales/estimates/7/bom-lines/unit-costs/bulk",
+      { items: [{ lineId: 12, unitCost: 15000 }] },
     );
   });
 

@@ -1,0 +1,52 @@
+| done || done || done || done || done || done |# Đơn giá kiểu Excel khi sales định giá (nhóm A, packet C)
+Specs-Contract: process-first-ready-v1
+
+Nguồn: issue #1. Packet C được thu hẹp tại GATE-SCOPE còn **đơn giá của sales ở màn Dự toán**; dòng chi phí và lưới màn Báo giá để packet sau.
+
+## Scope decision (GATE-SCOPE — 2026-12-10)
+- Existing: khi sales định giá bản đã gửi, `editable` = false nên cả lưới (chọn ô, dán, điền, hoàn tác, nút Lưu) tắt; chỉ có ô nhập Đơn giá từng dòng ([EstimateBomGrid.tsx:1427-1446](../../frontend/src/plugins/sales/estimate/components/EstimateBomGrid.tsx#L1427-L1446)), lưu ngay khi rời ô qua route `PATCH :id/bom-lines/:lineId/unit-cost` ([useEstimateEditor.ts:85-89](../../frontend/src/plugins/sales/estimate/hooks/useEstimateEditor.ts#L85-L89), [estimate.controller.ts:403](../../backend/src/plugins/sales/estimate/estimate.controller.ts#L403)); `BomSaveBar` chỉ mount khi `editable` ([EstimateDetailPage.tsx:283-289](../../frontend/src/plugins/sales/estimate/components/EstimateDetailPage.tsx#L283-L289)); mọi bước định giá chạy trong `price()`: khoá bản ước tính rồi yêu cầu, chỉ nhận bản mới nhất đã gửi chưa định giá, tính lại cuối giao dịch ([estimate-pricing.service.ts:152-170](../../backend/src/plugins/sales/estimate/services/estimate-pricing.service.ts#L152-L170)); `GRID_COLUMNS` chỉ có 6 cột định danh/số lượng/ghi chú, dùng chung cho lọc, màu ô và dán ([grid-filter.ts:4-11](../../frontend/src/plugins/sales/estimate/utils/grid-filter.ts#L4-L11)); khoá nháp `bom:<id>:unitCost` đã có ([estimate-drafts.ts:164](../../frontend/src/plugins/sales/estimate/utils/estimate-drafts.ts#L164)).
+- Minimum change: sales dán/điền được nhiều ô cột Đơn giá và bấm Lưu một lần, hoặc hết hoặc không.
+- Expansion signals: backend (route bulk mới) + mô hình nháp + nút Lưu + lưới; ba task.
+- User decision: **KEEP** chỉ Đơn giá. Lưu qua **route bulk mới trong một giao dịch**. Dán/điền chỉ cho **dòng đã lưu**, bỏ qua dòng mới.
+
+## Out of scope
+- Dòng chi phí (số tiền, thêm/xoá/sửa) vẫn lưu từng ô; lưới màn Báo giá (`QuotationPricingEditor`) và dán/điền Biên lợi nhuận; route `unit-cost` giữ nguyên (không còn nút nào dùng sau packet này, chưa gỡ); nút "Hoàn tất giá" giữ nguyên luật hiện có.
+- Mở rộng `GRID_COLUMNS`, lọc cột, tô màu cho cột Đơn giá.
+
+## Decisions
+| ID | Chosen | Rejected | Why | Load-bearing assumption | Break signal → response |
+|---|---|---|---|---|---|
+| D-01 | `PATCH :id/bom-lines/unit-costs/bulk`, quyền `estimate:price`, thân `{ items: [{ lineId, unitCost }] }`, 1..`MAX_UNIT_COST_ITEMS` (=1000, riêng cho route này) phần tử, chạy trong `price()` nên một giao dịch, một lần tính lại; dòng đọc một lần bằng `In(ids)`, chỉ lưu dòng đổi giá | Gọi tuần tự route cũ; thêm trường vào bulk của kỹ sư; chia lô; giữ trần 200 | Bulk của kỹ sư thuộc `estimate:update` và bị khoá khi bản đã gửi; trần 200 làm BOM 300 dòng không định giá được một lần (route cũ không có trần) | `price()` đã chặn bản không đúng trạng thái; 1000 dòng vẫn nằm trong thời gian giữ khoá chấp nhận được `[UNVERIFIED]` | Test tải 1000 dòng quá chậm → hạ trần |
+| D-02 | Bác cả request: `lineId` trùng, dòng không thuộc bản (404 nêu id dòng), `unitCost` không phải số (`""`, `null`, `true`, `[]` bị bác, không đổi thành 0), âm, >`MAX_UNIT_COST`, >2 số lẻ, mảng rỗng hoặc vượt trần; tổng vượt `MAX_ESTIMATE_AMOUNT` bác 400 và không ghi gì. Kiểm số lượng phần tử và trùng id ở service **trước** `price()`; DTO có đủ `@IsArray @ArrayMinSize @ArrayMaxSize @ValidateNested({each:true}) @Type`, `lineId` `@IsInt @Min(1)` (không `@Type`) | Bỏ qua phần tử lỗi | Giữ "hoặc lưu hết hoặc không"; pipe `whitelist`/`forbidNonWhitelisted` bật toàn cục | Spec service bỏ qua pipe nên service phải tự kiểm | — |
+| D-03 | Không có `baseUpdatedAt` (route cũ cũng không có). Bản đã bị thay thế: 404 nêu id dòng; client hiện "bản dự toán đã đổi, hãy tải lại" và bỏ nháp đơn giá; 409 (bản đã định giá hoặc chưa phải bản mới nhất) cũng bỏ nháp kèm thông báo | Thêm `revisionId` tuỳ chọn và 409 | Ít đụng hợp đồng; hành vi route cũ giữ nguyên | Người dùng cần phân biệt "bản cũ" với "dòng lạ" → thêm `revisionId` | Có than phiền ghi đè → thêm `baseUpdatedAt` |
+| D-04 | Chế độ định giá của lưới dùng cờ `gridActive = editable \|\| pricing` cho chọn ô, dán, copy, điền, hoàn tác và Tab; `fieldAt`/`valueAt`/`entryFor`/`put`/điền/Tab có nhánh `unitCost` tường minh và **bỏ qua** mọi cột khác trong chế độ này; `PRICE_COL` riêng, **không** thêm vào `GRID_COLUMNS`; ô giá có `cellProps`/`tdProps`; menu chuột phải, màu ô, ô định danh giữ tắt; `editable` không bật | Thêm `unitCost` vào `GRID_COLUMNS`; bật `editable` | `GRID_COLUMNS` quyết định lọc/màu; `editable` bật sẽ hiện ô số lượng, ghi chú, định danh | Menu có xoá và màu nên không được mở khi định giá | — |
+| D-05 | Dán/điền: chỉ dòng đã lưu; parser tiền riêng (kiểu số Việt, 0..`ESTIMATE_UNIT_COST_MAX`, tối đa 2 số lẻ, `0` hợp lệ, ô trống không phải số); số sai làm ô đỏ và chặn Lưu; copy đổi dấu thập phân như số lượng; tối đa 200 hàng một lần dán (`ESTIMATE_PASTE_MAX_ROWS`) | Dùng `parseQuantity` | `parseQuantity` đòi >0 và 3 số lẻ | — | — |
+| D-06 | Ô Đơn giá gõ vào nháp `bom:<id>:unitCost`, không lưu khi rời ô; thanh Lưu của chế độ định giá (file mới `PricingSaveBar.tsx`) mang cả `beforeunload` và phím Ctrl+Z/Y như `BomSaveBar`, gửi bulk, xoá đúng khoá đã gửi, không đổi thì reset không gửi, chặn khi có ô sai, báo lỗi chung khi 400/404 không gắn ô; 409 và 404 bản cũ bỏ nháp `unitCost`; khi `pricing` thành false hoặc đổi bản thì bỏ nháp `unitCost`; `hasUnsavedEdit` tính cả khoá `unitCost`; đánh dấu ô lỗi qua `failedKeys` cho ô giá | Giữ lưu từng ô song song với dán | Một đường lưu duy nhất | `editor.unsaved` đã chặn "Hoàn tất giá" (`EstimateDetailPage.tsx:186`) | — |
+
+## Coverage profile
+| ID | Outcome | Change kinds | Material surfaces | Ambiguity/action | Risk/evidence | Required proof |
+|---|---|---|---|---|---|---|
+| CP-01 | Bulk đơn giá một giao dịch, hoặc hết hoặc không, chỉ cho bản đã gửi chưa định giá | add, integrate | API, DB | none | critical: tiền + hợp đồng API | source (jest) |
+| CP-02 | Nháp đơn giá và nút Lưu của chế độ định giá, chặn Hoàn tất giá khi còn nháp | add, modify | UI state, API | none | elevated: mất nháp, tổng tiền | source (vitest) |
+| CP-03 | Lưới chế độ định giá: chọn, dán, điền, hoàn tác cột Đơn giá | modify | UI | none | elevated: dán sai giá | source (vitest) |
+
+## Acceptance criteria
+| ID | EARS criterion | Proof |
+|---|---|---|
+| AC-01 | When sales saves several unit costs, the system shall apply them in one transaction, refuse the whole request on a duplicate id, a line of another revision (404 naming the line), a non-numeric, negative, oversized or 3-decimal cost, an empty list or more than the cap, and a total over the amount cap, shall refuse an engineer, another sales user and a revision that is not the latest submitted unpriced one, shall keep the single-line route working, and shall mask prices for an actor without price access. | `docker exec panelx-backend npx jest src/plugins/sales/estimate/services/estimate-pricing.service.spec.ts src/plugins/sales/estimate/estimate.controller.spec.ts` |
+| AC-02 | When sales types a unit cost, it shall stay in the draft until Save and not be saved on blur, Save shall send every changed cost in one request, send nothing and reset when nothing changed, keep the draft and mark cells on a 400, clear only the keys it sent, drop the cost drafts with a message on 409 or a stale revision, and drop them when pricing ends; the draft shall block "Hoàn tất giá" and a page leave, and Ctrl+Z/Y shall undo it. | `docker exec panelx-frontend npx vitest run src/plugins/sales/estimate/tests/unit-cost-save.test.tsx src/plugins/sales/estimate/tests/estimate-pricing.test.tsx src/plugins/sales/estimate/tests/bom-save-bar.test.tsx` |
+| AC-03 | When sales (editable false, pricing true) selects, pastes or fills the Đơn giá column, saved rows shall take the value in one undo step, `0` shall be accepted and a value with three decimals, a negative or a non-number shall mark its cell and block Save, every other column shall stay read-only and unwritten, copy shall use the Vietnamese decimal comma, a drafted row shall stay visible under a column filter, and a cost-line draft shall never enter the unit-cost payload. | `docker exec panelx-frontend npx vitest run src/plugins/sales/estimate/tests/unit-cost-grid.test.tsx src/plugins/sales/estimate/tests/bom-grid-paste.test.tsx src/plugins/sales/estimate/tests/bom-grid-filter.test.tsx` |
+
+## Tasks
+| # | Task | Priority | Criteria | Primary ownership | Dependencies | Status |
+|---|---|---|---|---|---|---|
+| 01 | Bulk backend: đơn giá nhiều dòng | P1 | AC-01 | `backend/.../dto/price-bom-line.dto.ts`, `constants/estimate.constant.ts`, `estimate.controller.ts`, `services/estimate-pricing.service.ts`, `services/estimate-pricing.service.spec.ts`, `estimate.controller.spec.ts`, frontend `types.ts`, `constants.ts`, `services/estimate.service.ts` | - | done |
+| 02 | Nháp đơn giá và thanh Lưu định giá | P1 | AC-02 | `hooks/useEstimateEditor.ts`, `hooks/api/useEstimate.ts`, `components/PricingSaveBar.tsx` (mới), `components/BomSaveBar.tsx`, `components/EstimateDetailPage.tsx`, `components/EstimateBomGrid.tsx` (chỉ wiring `failedKeys` và `hasUnsavedEdit` của ô giá), `langs/{vi,en}/estimate.json`, `tests/unit-cost-save.test.tsx`, `tests/estimate-pricing.test.tsx` | 01 | done |
+| 03 | Lưới chế độ định giá: chọn, dán, điền cột Đơn giá | P2 | AC-03 | `components/EstimateBomGrid.tsx`, `utils/grid-clipboard.ts`, `tests/unit-cost-grid.test.tsx`, `tests/bom-grid-paste.test.tsx`, `tests/bom-grid-filter.test.tsx` | 02 | done |
+
+Đường dẫn frontend tính từ `frontend/src/plugins/sales/estimate/` và `frontend/src/kernel/`; backend từ `backend/src/plugins/sales/estimate/`.
+
+## Review log
+- GATE-SCOPE (2026-12-10): KEEP chỉ Đơn giá; route bulk mới một giao dịch; dán chỉ dòng đã lưu. Dòng chi phí và lưới Báo giá để sau.
+- Round 1 (2026-12-10): 2 reviewer độc lập (backend 7, frontend 8) → 15 finding (1 Critical, 6 High, 8 Medium). Người dùng nhận hết; F4 = nâng trần riêng cho route đơn giá (`MAX_UNIT_COST_ITEMS` 1000, vẫn một giao dịch); B6 = 404 nêu id dòng, client báo "tải lại" và bỏ nháp. Đã áp dụng: D-01..D-06, AC-01..AC-03, ownership 3 task.
+- GATE-REVIEW (2026-12-10): đã duyệt; ba task chuyển `pending`. Chưa chạy: round 2 bằng reviewer mới; trần 1000 chưa đo tải `[UNVERIFIED]`.

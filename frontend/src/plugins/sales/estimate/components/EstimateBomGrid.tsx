@@ -51,7 +51,9 @@ import {
   toDecimal,
 } from "@plugins/sales/estimate/utils/estimate-totals";
 import {
+  parseCanonicalMoney,
   parseCanonicalQuantity,
+  parseMoney,
   parseQuantity,
   parseTsv,
   quantityToClipboard,
@@ -220,6 +222,7 @@ export function hasUnsavedEdit(drafts: Drafts, row: GridRow): boolean {
     (`bom:${row.line.id}:quantity` in drafts ||
       `bom:${row.line.id}:note` in drafts ||
       identityKeys(row.line.id).some((key) => key in drafts) ||
+      `bom:${row.line.id}:unitCost` in drafts ||
       deleteKey(row.line.id) in drafts)
   );
 }
@@ -279,6 +282,12 @@ export function EstimateBomGrid({
   const stopResizing = useRef<(() => void) | null>(null);
   useEffect(() => () => stopResizing.current?.(), []);
   const { drafts, setDraft, commit, edits, dirty, failedKeys } = editor;
+  // Sales pricing a submitted revision: the grid is one column wide, the unit cost, and every
+  // other column is a plain read-only cell. `editable` stays false, so nothing else is an input.
+  const priceMode = pricing && !editable;
+  const gridActive = editable || priceMode;
+  const colCount = priceMode ? 1 : GRID_COLUMNS.length;
+  const isIdentity = (col: number) => !priceMode && isIdentityCol(col);
   // Verifying and adding by dialog refetch the revision under the unsaved drafts.
   const lockedByDraft = dirty;
   const lockedTitle = lockedByDraft ? t("bom.lockedByDraft") : undefined;
@@ -363,18 +372,28 @@ export function EstimateBomGrid({
     setSelection((current) => ({ anchor: current?.anchor ?? from, focus: to }));
   const clamp = ({ row, col }: CellPosition): CellPosition => ({
     row: Math.min(Math.max(row, 0), rows.length - 1),
-    col: Math.min(Math.max(col, 0), GRID_COLUMNS.length - 1),
+    col: Math.min(Math.max(col, 0), colCount - 1),
   });
+  /** Pricing takes a cost for a saved line only; a line not stored yet has no cost to set. */
+  const skipsNewRow = (row: number) => priceMode && rows[row].isNew;
   const isDeletedAt = (row: number) =>
     rows[row] !== undefined && isDeletedRow(drafts, rows[row]);
+  /** The draft field a column holds: the unit cost when pricing, else the quantity or the note. */
+  const draftFieldAt = (col: number): "unitCost" | "quantity" | "note" => {
+    if (priceMode) return "unitCost";
+    return col === QUANTITY_COL ? "quantity" : "note";
+  };
   /** The draft entry behind an editable cell: a quantity or a note of a saved or new line. */
   const fieldAt = (row: number, col: number): DraftField => ({
     kind: rows[row].isNew ? "new" : "bom",
     id: rows[row].line.id,
-    field: col === QUANTITY_COL ? "quantity" : "note",
+    field: draftFieldAt(col),
   });
   const valueAt = (row: number, col: number): string => {
     const { line } = rows[row];
+    if (priceMode) {
+      return drafts[draftKey(fieldAt(row, col))] ?? String(line.unitCost ?? 0);
+    }
     if (isIdentityCol(col)) {
       return (
         line[
@@ -390,6 +409,10 @@ export function EstimateBomGrid({
   };
   /** The entry a text would make, or `null` when the cell refuses it. */
   const entryFor = (col: number, text: string, stored = false) => {
+    if (priceMode) {
+      const cost = stored ? parseCanonicalMoney(text) : parseMoney(text);
+      return cost === null ? null : String(cost);
+    }
     if (col === QUANTITY_COL) {
       // Pasted text follows the Vietnamese rules; a value read off a cell is already stored.
       const quantity = stored
@@ -416,15 +439,15 @@ export function EstimateBomGrid({
       Math.max(range.anchor.row, range.focus.row),
       rows.length - 1,
     ),
-    left: Math.min(range.anchor.col, range.focus.col),
-    right: Math.max(range.anchor.col, range.focus.col),
+    left: Math.min(range.anchor.col, range.focus.col, colCount - 1),
+    right: Math.min(Math.max(range.anchor.col, range.focus.col), colCount - 1),
   });
 
   /** Writes `text` into every cell of the selection's column cells; one undo step. */
   const fillSelection = (source: CellPosition) => {
     if (!selection) return;
     const { top, bottom } = bounds(selection);
-    if (isIdentityCol(source.col)) {
+    if (isIdentity(source.col)) {
       // Code, name, brand and unit are not filled: say how many cells were left alone.
       setBadCells(new Set());
       setPasteReport({
@@ -438,7 +461,7 @@ export function EstimateBomGrid({
     const entries: Record<string, string> = {};
     const refused = new Set<string>();
     for (let row = top; row <= bottom; row += 1) {
-      if (isDeletedAt(row)) continue;
+      if (isDeletedAt(row) || skipsNewRow(row)) continue;
       const entry = entryFor(source.col, text, true);
       if (entry === null) refused.add(`${row}:${source.col}`);
       else entries[draftKey(fieldAt(row, source.col))] = entry;
@@ -460,14 +483,14 @@ export function EstimateBomGrid({
     setPasteReport({ skippedRows: 0, invalid: 0, identity: 0, blocked: true });
 
   const onPaste = (event: React.ClipboardEvent) => {
-    if (editable && filtersActive && isCellInput(event.target)) {
+    if (gridActive && filtersActive && isCellInput(event.target)) {
       // Not even the browser's own paste into a cell: that would reach the draft by onChange.
       event.preventDefault();
       refuseWhileFiltered();
       return;
     }
     // Only a grid cell takes a paste; the unit cost field keeps its own.
-    if (!editable || !selection || rows.length === 0) return;
+    if (!gridActive || !selection || rows.length === 0) return;
     if (!isCellInput(event.target)) return;
     const text = event.clipboardData.getData("text/plain");
     const pasted = parseTsv(text);
@@ -484,8 +507,8 @@ export function EstimateBomGrid({
     let skippedIdentity = 0;
     const put = (row: number, col: number, cell: string) => {
       // A line marked for deletion keeps its place in the block but takes nothing.
-      if (isDeletedAt(row)) return;
-      if (isIdentityCol(col)) {
+      if (isDeletedAt(row) || skipsNewRow(row)) return;
+      if (isIdentity(col)) {
         skippedIdentity += 1;
         return;
       }
@@ -507,7 +530,7 @@ export function EstimateBomGrid({
         if (row >= rows.length) return;
         cells.forEach((cell, shift) => {
           const col = left + shift;
-          if (col < GRID_COLUMNS.length) put(row, col, cell);
+          if (col < colCount) put(row, col, cell);
         });
       });
     }
@@ -542,7 +565,11 @@ export function EstimateBomGrid({
       const cells: string[] = [];
       for (let col = range.left; col <= range.right; col += 1) {
         const value = valueAt(row, col);
-        cells.push(col === QUANTITY_COL ? quantityToClipboard(value) : value);
+        cells.push(
+          priceMode || col === QUANTITY_COL
+            ? quantityToClipboard(value)
+            : value,
+        );
       }
       block.push(cells);
     }
@@ -550,7 +577,7 @@ export function EstimateBomGrid({
   };
 
   const onCopy = (event: React.ClipboardEvent) => {
-    if (!editable || !selection || !isCellInput(event.target)) return;
+    if (!gridActive || !selection || !isCellInput(event.target)) return;
     const target = event.target as HTMLElement;
     const { top, bottom, left, right } = bounds(selection);
     // Part of the text of one cell, picked with the mouse, is a plain copy of that text. The
@@ -633,14 +660,14 @@ export function EstimateBomGrid({
         }
         break;
       case "Tab": {
-        const index = here.row * GRID_COLUMNS.length + here.col;
+        const index = here.row * colCount + here.col;
         const target = index + (event.shiftKey ? -1 : 1);
         // Off either end Tab leaves the grid as it always did.
-        if (target < 0 || target >= rows.length * GRID_COLUMNS.length) break;
+        if (target < 0 || target >= rows.length * colCount) break;
         event.preventDefault();
         place({
-          row: Math.floor(target / GRID_COLUMNS.length),
-          col: target % GRID_COLUMNS.length,
+          row: Math.floor(target / colCount),
+          col: target % colCount,
         });
         break;
       }
@@ -845,7 +872,10 @@ export function EstimateBomGrid({
    */
   const cellBackground = (row: number, col: number) => {
     const color = colorAt(row, col);
-    if (!inSelection(row, col)) return color ? CELL_COLOR_CLASS[color] : "";
+    // Pricing selects only the cost cell, which paints itself: column 0 here is the code.
+    if (priceMode || !inSelection(row, col)) {
+      return color ? CELL_COLOR_CLASS[color] : "";
+    }
     return color
       ? `${CELL_COLOR_CLASS[color]} ring-2 ring-inset ring-info-text`
       : SELECTED_CELL;
@@ -1097,7 +1127,7 @@ export function EstimateBomGrid({
           <table
             // A drag across the cells selects cells, not the page text under them (the inputs keep
             // their own caret and selection).
-            className={`border-separate border-spacing-0 text-sm ${editable ? "select-none" : ""}`}
+            className={`border-separate border-spacing-0 text-sm ${gridActive ? "select-none" : ""}`}
             style={{ tableLayout: "fixed", width: totalWidth }}
             onPaste={onPaste}
             onCopy={onCopy}
@@ -1382,7 +1412,9 @@ export function EstimateBomGrid({
                     <td
                       className={`${NUMBER_CELL} ${cellBackground(rowIndex, QUANTITY_COL)}`}
                       data-cell-color={colorAt(rowIndex, QUANTITY_COL)}
-                      {...tdProps({ row: rowIndex, col: QUANTITY_COL })}
+                      {...(priceMode
+                        ? {}
+                        : tdProps({ row: rowIndex, col: QUANTITY_COL }))}
                     >
                       {editable ? (
                         <NumberInput
@@ -1423,21 +1455,35 @@ export function EstimateBomGrid({
                       : null}
                     {canSeePrice ? (
                       <>
-                        <td className={NUMBER_CELL}>
+                        <td
+                          className={`${NUMBER_CELL} ${priceMode && inSelection(rowIndex, 0) ? SELECTED_CELL : ""}`}
+                          {...(priceMode
+                            ? tdProps({ row: rowIndex, col: 0 })
+                            : {})}
+                        >
                           {pricing && !isNew ? (
                             <NumberInput
                               aria-label={t("bom.unitCostOf", {
                                 code: lineName,
                               })}
-                              className="w-32 text-right"
+                              className={`w-32 text-right ${badCells.has(`${rowIndex}:0`) ? BAD_CELL : ""}`}
                               value={unitCost}
                               readOnly={deleted || relinking}
+                              aria-invalid={
+                                badCells.has(`${rowIndex}:0`) ||
+                                failedKeys.has(draftKey(unitCostField)) ||
+                                undefined
+                              }
                               decimalScale={MONEY_DECIMALS}
                               allowNegative={false}
                               max={ESTIMATE_UNIT_COST_MAX}
-                              onChange={(event) =>
-                                setDraft(unitCostField, event.target.value)
-                              }
+                              {...(priceMode
+                                ? cellProps({ row: rowIndex, col: 0 })
+                                : {})}
+                              onChange={(event) => {
+                                if (priceMode) clearBad(rowIndex, 0);
+                                setDraft(unitCostField, event.target.value);
+                              }}
                               onBlur={() =>
                                 commit(unitCostField, line.unitCost ?? 0)
                               }
@@ -1457,7 +1503,9 @@ export function EstimateBomGrid({
                     <td
                       className={`${CELL} ${cellBackground(rowIndex, NOTE_COL)}`}
                       data-cell-color={colorAt(rowIndex, NOTE_COL)}
-                      {...tdProps({ row: rowIndex, col: NOTE_COL })}
+                      {...(priceMode
+                        ? {}
+                        : tdProps({ row: rowIndex, col: NOTE_COL }))}
                     >
                       {editable ? (
                         // A note joins the draft; the grid's Save stores it with the rest.

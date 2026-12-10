@@ -241,7 +241,7 @@ const UPDATE_FIELD_SLOT: Record<string, number> = {
  * message }]` and keeps `message` as bare sentences; a pipe without that factory prefixes each
  * sentence with the path, so both are read.
  */
-function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
+export function refusalPaths(error: unknown): string[] {
   if (!isAxiosError(error) || error.response?.status !== 400) return [];
   const data = error.response.data as
     { message?: unknown; errors?: unknown } | undefined;
@@ -252,7 +252,11 @@ function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
     }
   }
   if (Array.isArray(data?.message)) paths.push(...data.message.map(String));
+  return paths;
+}
 
+function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
+  const paths = refusalPaths(error);
   const keys = new Set<string>();
   for (const path of paths) {
     const match =
@@ -272,6 +276,39 @@ function refusedKeys(error: unknown, payload: BomSavePayload): string[] {
     if (key) keys.add(key);
   }
   return [...keys];
+}
+
+/** Leaving the page with unsaved changes loses them: let the browser ask first. */
+export function useLeaveGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}
+
+/** Ctrl+Z / Ctrl+Y in the grid (or on the bare page) step through the draft. */
+export function useUndoKeys(undo: () => void, redo: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const target = event.target as HTMLElement;
+      const inGrid =
+        target === document.body || target.dataset?.gridCell !== undefined;
+      if (!inGrid) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) undo();
+      else if (key === "y" || (key === "z" && event.shiftKey)) redo();
+      else return;
+      event.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
 }
 
 interface BomSaveBarProps {
@@ -309,34 +346,8 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
   // The pending flag lags one render behind a fast second click; the ref closes that gap.
   const sending = useRef(false);
 
-  // Leaving the page with unsaved changes loses them: let the browser ask first.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  // Ctrl+Z / Ctrl+Y in the grid (or on the bare page) step through the draft.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      const target = event.target as HTMLElement;
-      const inGrid =
-        target === document.body || target.dataset?.gridCell !== undefined;
-      if (!inGrid) return;
-      const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) undo();
-      else if (key === "y" || (key === "z" && event.shiftKey)) redo();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [undo, redo]);
+  useLeaveGuard(dirty);
+  useUndoKeys(undo, redo);
 
   const save = () => {
     if (saving || sending.current || looking) return;

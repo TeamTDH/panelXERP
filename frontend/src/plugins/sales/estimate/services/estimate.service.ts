@@ -5,6 +5,7 @@ import { estimateApiRoutes } from "@plugins/sales/estimate/constants";
 import type { PaginatedResponse } from "@/kernel/core/types/common";
 import type {
   BulkBomLinesDto,
+  BulkUnitCostsDto,
   CreateBomLineDto,
   CreateCostLineDto,
   CreatePanelDto,
@@ -131,6 +132,17 @@ export async function updateBomLine(
 ): Promise<EstimateRevision> {
   const { data } = await api.patch<EstimateRevision>(
     estimateApiRoutes.bomLine(id, lineId),
+    payload,
+  );
+  return data;
+}
+
+export async function saveUnitCosts(
+  id: number,
+  payload: BulkUnitCostsDto,
+): Promise<EstimateRevision> {
+  const { data } = await api.patch<EstimateRevision>(
+    estimateApiRoutes.bulkUnitCosts(id),
     payload,
   );
   return data;

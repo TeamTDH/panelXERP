@@ -1,6 +1,8 @@
 import {
   BOM_QUANTITY_DECIMALS,
   ESTIMATE_BOM_QUANTITY_MAX,
+  ESTIMATE_UNIT_COST_MAX,
+  MONEY_DECIMALS,
 } from "@plugins/sales/estimate/constants";
 
 /**
@@ -61,23 +63,41 @@ export function toTsv(rows: ReadonlyArray<readonly string[]>): string {
  * the server would refuse: not a number, zero or less, over the cap, or too many decimals.
  */
 export function parseQuantity(raw: string): number | null {
-  const text = raw.replace(/[\s\u00a0]/g, "");
+  const canonical = toCanonical(raw);
+  return canonical === null ? null : parseCanonicalQuantity(canonical);
+}
+
+/** The text with a dot as the only decimal mark, or `null` when it is no number at all. */
+function toCanonical(raw: string): string | null {
+  const text = raw.replace(/[\s\xa0]/g, "");
   if (text === "") return null;
 
-  let canonical: string;
   if (text.includes(",")) {
     // The comma is the decimal mark; any dots before it must group thousands ("1.5,5" is no number).
     if (text.indexOf(",") !== text.lastIndexOf(",")) return null;
     const [whole] = text.split(",");
     if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(whole)) return null;
-    canonical = text.replaceAll(".", "").replace(",", ".");
-  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(text)) {
-    canonical = text.replaceAll(".", "");
-  } else {
-    canonical = text;
+    return text.replaceAll(".", "").replace(",", ".");
   }
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(text)) return text.replaceAll(".", "");
+  return text;
+}
 
-  return parseCanonicalQuantity(canonical);
+/**
+ * A unit cost typed or pasted in Vietnamese or English, read like a quantity but for money: zero
+ * is a price, two decimals at most, up to the cap. `null` is what the server would refuse.
+ */
+export function parseMoney(raw: string): number | null {
+  const canonical = toCanonical(raw);
+  return canonical === null ? null : parseCanonicalMoney(canonical);
+}
+
+/** A unit cost already in its stored form ("1500.5"): what a draft holds. */
+export function parseCanonicalMoney(canonical: string): number | null {
+  const pattern = new RegExp(String.raw`^\d+(\.\d{1,${MONEY_DECIMALS}})?$`);
+  if (!pattern.test(canonical)) return null;
+  const value = Number(canonical);
+  return value > ESTIMATE_UNIT_COST_MAX ? null : value;
 }
 
 /**

@@ -146,6 +146,11 @@ export interface PriceBomLineDto {
   unitCost: number;
 }
 
+/** The unit costs sales typed for a revision, saved in one request. */
+export interface BulkUnitCostsDto {
+  items: Array<{ lineId: number; unitCost: number }>;
+}
+
 export interface CreateCostLineDto {
   category: CostCategory;
   description?: string | null;

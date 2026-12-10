@@ -20,8 +20,9 @@ function parseOptionsOf(field: DraftField) {
 
 /**
  * The state of one draft revision being edited: what is typed and not saved yet, and the
- * saving of it. A pricing cell saves when it loses focus (the rest wait for the grid's Save); until then its typed value feeds the live
- * totals, and afterwards the server's answer replaces it.
+ * saving of it. Quantities, notes, new lines and unit costs wait for a Save; a cost line's amount
+ * saves when it loses focus. Until then a typed value feeds the live totals, and afterwards the
+ * server's answer replaces it.
  */
 export function useEstimateEditor(estimateId: number, revisionKey?: number) {
   const edits = useEstimateEdits(estimateId, revisionKey);
@@ -73,6 +74,8 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
       drop(field);
       return;
     }
+    // A unit cost waits for the pricing Save like a note: an invalid one must stay to block it.
+    if (field.kind === "bom" && field.field === "unitCost") return;
     const value = parseDraft(raw, parseOptionsOf(field));
     if (value === null || value === saved) {
       drop(field);
@@ -82,18 +85,10 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     if (field.kind === "bom" && field.field === "quantity") return;
     const settle = { onSettled: () => drop(field) };
 
-    if (field.kind === "bom" && field.field === "unitCost") {
-      // Only the pricing route takes a unit cost; the draft BOM route refuses it.
-      edits.setUnitCost.mutate(
-        { lineId: field.id, data: { unitCost: value } },
-        settle,
-      );
-    } else {
-      edits.updateCostLine.mutate(
-        { lineId: field.id, data: { amount: value } },
-        settle,
-      );
-    }
+    edits.updateCostLine.mutate(
+      { lineId: field.id, data: { amount: value } },
+      settle,
+    );
   };
 
   const busy = Object.values(edits).some((mutation) => mutation.isPending);

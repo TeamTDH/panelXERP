@@ -42,6 +42,7 @@ import { BomSaveBar } from "./BomSaveBar";
 import { EstimateEditor } from "./EstimateEditor";
 import { EstimateLayoutPreview } from "./EstimateLayoutPreview";
 import { EstimateStatusBadge } from "./EstimateStatusBadge";
+import { PricingSaveBar } from "./PricingSaveBar";
 
 /** Request states in which an estimate may still be edited, submitted or revised. */
 const REVISABLE_REQUEST_STATUSES = ["estimating", "estimated"];
@@ -282,6 +283,14 @@ export function EstimateDetailPage() {
 
         {editable ? (
           <BomSaveBar
+            editor={editor}
+            revision={revision}
+            estimateId={estimate.id}
+          />
+        ) : null}
+
+        {pricing ? (
+          <PricingSaveBar
             editor={editor}
             revision={revision}
             estimateId={estimate.id}
