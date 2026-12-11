@@ -131,6 +131,11 @@ export function useDraftHistory() {
     });
   }, []);
 
+  /** Starts the trail from a draft restored out of storage: not an undo step, so not undoable. */
+  const hydrate = useCallback((restored: Drafts) => {
+    setHistory({ past: [], present: { ...restored }, future: [] });
+  }, []);
+
   const undo = useCallback(() => {
     setHistory(({ past, present, future }) =>
       past.length === 0
@@ -212,6 +217,7 @@ export function useDraftHistory() {
     setMany,
     removeMany,
     discard,
+    hydrate,
     undo,
     redo,
     reset,

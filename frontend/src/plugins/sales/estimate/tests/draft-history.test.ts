@@ -179,6 +179,18 @@ describe("useDraftHistory", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("hydrate adds no undo step", () => {
+    const { result } = renderHook(() => useDraftHistory());
+    act(() => result.current.set("bom:9:note", "typed"));
+
+    act(() => result.current.hydrate({ "bom:1:quantity": "5" }));
+
+    expect(result.current.drafts).toEqual({ "bom:1:quantity": "5" });
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(false);
+    expect(result.current.dirty).toBe(true);
+  });
+
   it("discard is not an undo step", () => {
     const { result } = renderHook(() => useDraftHistory());
     act(() => result.current.set("bom:1:quantity", "2"));
