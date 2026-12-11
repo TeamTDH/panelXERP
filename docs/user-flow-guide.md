@@ -151,7 +151,7 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
 5. Cần sửa lại thì bấm **"Lập bản mới"** để chép thành bản #2 ở trạng thái Nháp; bản cũ chuyển "Đã thay thế". Khi yêu cầu đã **Đã báo giá** thì không lập bản mới được nữa. Bản mới chép cả đơn giá Sales đã điền (kỹ sư không thấy), nhưng bắt đầu ở trạng thái chưa điền giá: sau khi kỹ sư gửi, Sales điền lại từ số liệu đã chép.
 6. **Điền giá (Sales, Trưởng phòng KD, Giám đốc)**: mở bản dự toán đã gửi đang **"Chờ điền giá"**.
    - Nhập đơn giá vốn từng vật tư (lấy sẵn từ Giá tham khảo) và quản lý mục **"Chi phí khác"** của từng tủ (Thiết kế / Nhân công / Lắp đặt / Vận chuyển / Khác, tính cho 1 tủ).
-   - Đơn giá gõ vào là **nháp**: bấm **"Lưu"** một lần để lưu cả bản (hết hoặc không, tối đa 1000 dòng), **"Hoàn tác"/"Làm lại"** hoặc Ctrl+Z/Y trước đó. Còn nháp thì nút "Hoàn tất giá" bị khoá và trình duyệt hỏi trước khi rời trang. Số tiền của "Chi phí khác" vẫn lưu ngay khi rời ô.
+   - Đơn giá vật tư và **số tiền của "Chi phí khác"** gõ vào là **nháp**: bấm **"Lưu"** một lần để lưu cả bản (hết hoặc không, tối đa 1000 dòng gồm cả hai loại), **"Hoàn tác"/"Làm lại"** hoặc Ctrl+Z/Y trước đó. Còn nháp thì nút "Hoàn tất giá" bị khoá và trình duyệt hỏi trước khi rời trang. Thêm, xoá, đổi loại hay mô tả dòng chi phí vẫn lưu ngay.
    - Chọn nhiều ô ở cột **Đơn giá** rồi dán cột giá từ Excel hoặc điền một giá cho cả khối (Ctrl+Enter). Chỉ cột Đơn giá được chọn, dán, điền và copy; các cột khác chỉ đọc. Giá hợp lệ là số từ 0 đến 10 tỷ, tối đa 2 số lẻ (`1.500,5` là 1500,5; `0` hợp lệ); giá sai làm ô đỏ và không vào nháp. Đang lọc cột thì không dán hay điền được.
    - Nếu trong lúc bạn nhập mà bản đã được người khác hoàn tất giá hoặc kỹ sư lập bản mới, Lưu báo bản đã đổi và các đơn giá chưa lưu bị bỏ.
    - Bấm **"Hoàn tất giá"** rồi xác nhận. Nếu còn vật tư có đơn giá 0, hệ thống từ chối và nêu mã các vật tư đó.
@@ -166,6 +166,7 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
    Kết quả: số báo giá dạng `NN-ddmmyyyy/BG`, phiên bản 1 ở trạng thái **Nháp**. Dữ liệu chép từ bản dự toán đã gửi mới nhất. Mặc định VAT 8%, có sẵn 5 điều khoản.
 2. Định giá:
    - Nhập biên lợi nhuận cho từng tủ. Đơn giá tủ = giá vốn × (1 + biên lợi nhuận %).
+   - Biên lợi nhuận gõ vào là **nháp** có **"Hoàn tác"/"Làm lại"** (hoặc Ctrl+Z/Y). Có thể chọn nhiều tủ ở cột này (bấm, kéo chuột, Shift+bấm hoặc Shift+mũi tên) rồi dán một cột từ Excel, dán một giá trị cho cả khối, hoặc điền khối bằng giá trị ô đang chọn (Ctrl+Enter); Ctrl+C chép ra dấu phẩy thập phân. Mỗi lần dán hoặc điền là một bước hoàn tác. Giá trị hợp lệ từ 0 đến 1000, tối đa 2 số lẻ (`1,5`, `1.5` và `10%` đều đọc được; `0` hợp lệ). Ô sai (chữ, số âm, quá trần, `1e2`) đỏ lên, không vào nháp và có thông báo "n ô bị bỏ qua"; nút Lưu vẫn bật cho phần hợp lệ. Dấu đỏ mất khi gõ, hoàn tác, làm lại hoặc Lưu xong. Chiết khấu và VAT nằm ngoài lưới và ngoài lịch sử hoàn tác.
    - Chọn chiết khấu (theo % hoặc theo số tiền) và VAT (0/5/8/10%).
    - Bấm **"Lưu giá"**. Sửa điều khoản rồi bấm **"Lưu điều khoản"**.
 3. Bấm **"Gửi duyệt"** → **"Xác nhận gửi duyệt"**. Báo giá chuyển **Chờ duyệt**; Trưởng phòng KD, Giám đốc và admin nhận thông báo.
