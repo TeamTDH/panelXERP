@@ -33,6 +33,24 @@
     "unsaved": "Saving changes, please wait."
   },
   "olderRevision": "This is an older revision, view only.",
+  "tabs": {
+    "label": "Open estimates",
+    "unsaved": "Unsaved draft",
+    "close": "Close tab {code}",
+    "list": "Estimate list",
+    "closeTitle": "Close estimate {code}?",
+    "closeDescription": "This estimate has an unsaved draft. Save and close, or close and discard it?",
+    "closeDiscardOnly": "This estimate has an unsaved draft that cannot be saved from here. Closing discards it.",
+    "saveAndClose": "Save and close",
+    "discardAndClose": "Close and discard"
+  },
+  "draft": {
+    "found": "There is an unsaved draft from {time}.",
+    "restore": "Restore",
+    "discard": "Discard draft",
+    "stale": "The estimate has changed since then, so this draft can only be discarded.",
+    "readOnly": "This estimate can no longer be edited, so this draft can only be discarded."
+  },
   "readOnlyNoRights": "You can only view this estimate.",
   "pricing": {
     "awaiting": "Awaiting pricing",

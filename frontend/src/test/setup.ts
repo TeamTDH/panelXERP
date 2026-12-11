@@ -19,6 +19,8 @@ let intlErrors: string[] = [];
 beforeEach(() => {
   // Each test is its own reading session: no list may open with filters a previous test left.
   window.sessionStorage.clear();
+  // Nor with a draft or tab list a previous test left in the browser's storage.
+  window.localStorage.clear();
   // Nor with filters a previous test mirrored into the address bar.
   window.history.replaceState(null, "", window.location.pathname);
   resetListViewUrlTracking();

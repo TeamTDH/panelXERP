@@ -36,6 +36,11 @@ import { apiRoutes } from "@/kernel/core/constants/apiRoutes";
 import { useNotification } from "@/kernel/core/contexts/NotificationContext";
 import { clearAllListViewState } from "@/kernel/core/lib/list-view-state";
 
+import {
+  clearStoredDraftsOf,
+  disableDraftWrites,
+} from "@plugins/sales/estimate/utils/draft-storage";
+
 import type {
   AuthUser,
   LoginResponse,
@@ -276,6 +281,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(applySession(data));
   }, []);
 
+  const userId = state.user?.id;
+
   const logout = useCallback(() => {
     // Frees this device's session on the server, so it stops counting against the account's
     // device limit. Sent with plain axios and the token read now: the shared instance would
@@ -290,6 +297,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => undefined);
     }
+    // The account's unsaved estimate drafts and open tabs must not stay readable on a shared
+    // machine. Writes go off first: the page unloads after `assign` below, and a late `pagehide`
+    // flush of a draft still being typed would put the draft back. An expired session does not
+    // come through here, so its work is still there when the same user signs in again.
+    disableDraftWrites();
+    clearStoredDraftsOf(userId);
+    if (userId) {
+      try {
+        // The key of the open-tab list (see the estimate tab bar); the exact key, not a prefix,
+        // so user 3 never reaches the keys of user 30.
+        window.localStorage.removeItem(`panelx.estimate-tabs.${userId}`);
+      } catch {
+        // Storage is blocked: there is nothing stored to leak either.
+      }
+    }
     clearTokens();
     clearAllListViewState();
     queryClient.clear();
@@ -299,7 +321,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // leaves a blank page until a manual reload. It also drops every in-memory trace of the
     // account.
     window.location.assign("/login");
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   const can = useCallback(
     (permission: string) => hasPermission(state.permissions, permission),
