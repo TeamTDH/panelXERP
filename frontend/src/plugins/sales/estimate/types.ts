@@ -148,7 +148,9 @@ export interface PriceBomLineDto {
 
 /** The unit costs sales typed for a revision, saved in one request. */
 export interface BulkUnitCostsDto {
-  items: Array<{ lineId: number; unitCost: number }>;
+  /** Either list may be left out; together they carry 1 to 1000 entries. */
+  items?: Array<{ lineId: number; unitCost: number }>;
+  costLines?: Array<{ lineId: number; amount: number }>;
 }
 
 export interface CreateCostLineDto {

@@ -217,7 +217,7 @@ function collectIdentity(
   }
 }
 
-/** Keys the grid Save carries; unit costs and cost lines are committed by their own requests. */
+/** Keys the grid Save carries; unit costs and cost line amounts belong to the pricing Save. */
 const isGridKey = (key: string) =>
   key.startsWith("new:") ||
   /^bom:\d+:(quantity|note|itemCode|itemId|itemName|itemBrand|itemUnit|itemCost|lookup)$/.test(

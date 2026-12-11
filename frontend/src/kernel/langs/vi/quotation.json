@@ -79,6 +79,9 @@
     "vatRate": "Thuế suất VAT",
     "total": "Tổng cộng",
     "hint": "Số liệu hiển thị khi nhập chỉ để tham khảo; hệ thống tính và lưu lại khi bạn bấm lưu. Chiết khấu theo phần trăm tối đa {max}.",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "skipped": "{count} ô bị bỏ qua vì không phải biên lợi nhuận hợp lệ, nên chưa được áp dụng.",
     "save": "Lưu giá"
   },
   "validation": {

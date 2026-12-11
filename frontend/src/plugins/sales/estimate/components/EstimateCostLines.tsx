@@ -41,7 +41,7 @@ export function EstimateCostLines({
 }: EstimateCostLinesProps) {
   const t = useTranslations("estimate");
   const tCommon = useTranslations("common");
-  const { drafts, setDraft, commit, edits } = editor;
+  const { drafts, setDraft, edits, failedKeys } = editor;
   const [lineToRemove, setLineToRemove] = useState<EstimateCostLine | null>(
     null,
   );
@@ -136,10 +136,12 @@ export function EstimateCostLines({
                           value={drafts[draftKey(amountField)] ?? line.amount}
                           decimalScale={0}
                           allowNegative={false}
+                          aria-invalid={
+                            failedKeys.has(draftKey(amountField)) || undefined
+                          }
                           onChange={(event) =>
                             setDraft(amountField, event.target.value)
                           }
-                          onBlur={() => commit(amountField, line.amount)}
                         />
                       ) : (
                         formatNumber(line.amount)
@@ -198,7 +200,14 @@ export function EstimateCostLines({
         onCancel={() => setLineToRemove(null)}
         onConfirm={() => {
           if (!lineToRemove) return;
+          const amountKey = draftKey({
+            kind: "cost",
+            id: lineToRemove.id,
+            field: "amount",
+          });
           edits.deleteCostLine.mutate(lineToRemove.id, {
+            // Only once it is gone: a delete that fails keeps what was typed.
+            onSuccess: () => editor.discardDrafts([amountKey]),
             onSettled: () => setLineToRemove(null),
           });
         }}

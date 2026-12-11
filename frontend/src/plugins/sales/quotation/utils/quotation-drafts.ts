@@ -44,6 +44,17 @@ export function parseMargin(raw: string): number | null {
   return parseBounded(raw, MARGIN_MAX_PERCENT, PERCENT_DECIMALS);
 }
 
+/**
+ * A margin as pasted from a sheet: "1,5" and "1.5" are 1.5, "10%" is 10, "1.000" is 1 (a margin
+ * never has a thousands separator). Anything that is not a plain decimal ("1e2", "0x10", "-3")
+ * is refused before `parseMargin` applies the server's bounds.
+ */
+export function parseMarginInput(raw: string): number | null {
+  const text = raw.replace(/[\s%]/g, "");
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(text)) return null;
+  return parseMargin(text.replace(",", "."));
+}
+
 /** A discount the server accepts for its type; `null` when it is not one. */
 export function parseDiscount(raw: string, type: DiscountType): number | null {
   return type === "percent"

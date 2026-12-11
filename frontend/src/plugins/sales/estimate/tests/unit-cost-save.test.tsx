@@ -400,6 +400,174 @@ describe("the unit cost draft of a pricing sales user", () => {
   });
 });
 
+const AMOUNT = "Số tiền Thiết kế";
+
+/** The confirm button of the delete dialog; its close icon carries the same name. */
+const confirmDelete = async () => {
+  const buttons = await screen.findAllByRole("button", { name: "Xoá" });
+  return buttons.find((button) => button.textContent === "Xoá") as HTMLElement;
+};
+
+/** The revision of `detail()` with its cost line taken out, as a refetch after a delete shows it. */
+function withoutCostLines() {
+  const body = detail();
+  body.current.panels[0].costLines = [];
+  return body;
+}
+
+describe("the cost line amount draft of a pricing sales user", () => {
+  it("keeps a typed amount in the draft: leaving the field sends nothing", async () => {
+    renderPage();
+
+    await typeCost(AMOUNT, "600000");
+
+    expect(apiPatch).not.toHaveBeenCalled();
+    expect(screen.getByText(viEstimate.save.unsaved)).toBeInTheDocument();
+    expect(complete()).toBeDisabled();
+  });
+
+  it("sends amounts with unit costs in one request, and only the amounts when no cost changed", async () => {
+    apiPatch.mockResolvedValue({ data: detail().current });
+    renderPage();
+    await typeCost("Đơn giá GLAND", "15000");
+    await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(save());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
+    expect(apiPatch).toHaveBeenCalledWith(BULK, {
+      items: [{ lineId: 12, unitCost: 15000 }],
+      costLines: [{ lineId: 21, amount: 600000 }],
+    });
+    await waitFor(() =>
+      expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument(),
+    );
+
+    await typeCost(AMOUNT, "700000");
+    fireEvent.click(save());
+
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(2));
+    expect(apiPatch).toHaveBeenLastCalledWith(BULK, {
+      costLines: [{ lineId: 21, amount: 700000 }],
+    });
+  });
+
+  it("sends nothing and clears the draft when the amount typed back equals the saved one", async () => {
+    renderPage();
+    await typeCost(AMOUNT, "600000");
+    await typeCost(AMOUNT, "500000");
+
+    fireEvent.click(save());
+
+    expect(apiPatch).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument(),
+    );
+    expect(complete()).toBeEnabled();
+  });
+
+  it("marks the cell the server names in either list", async () => {
+    apiPatch.mockRejectedValue(
+      refusal(400, {
+        errors: [
+          { field: "items.0.unitCost", message: "Unit cost is too large." },
+          { field: "costLines.0.amount", message: "Amount is too large." },
+        ],
+      }),
+    );
+    renderPage();
+    const cost = await typeCost("Đơn giá GLAND", "15000");
+    const amount = await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(save());
+
+    await waitFor(() => expect(amount).toHaveAttribute("aria-invalid", "true"));
+    expect(cost).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("tells a 400 that names no cell (a total beyond the cap) in words and keeps the draft", async () => {
+    apiPatch.mockRejectedValue(
+      refusal(400, { message: "The estimate total is too large." }),
+    );
+    renderPage();
+    await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(save());
+
+    expect(
+      await screen.findByText(viEstimate.save.refused),
+    ).toBeInTheDocument();
+    expect(screen.getByText(viEstimate.save.unsaved)).toBeInTheDocument();
+  });
+
+  it("drops the amount and the unit cost drafts on a 404", async () => {
+    apiPatch.mockRejectedValue(refusal(404, { message: "x" }));
+    renderPage();
+    await typeCost("Đơn giá GLAND", "15000");
+    await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(save());
+
+    await waitFor(() =>
+      expect(showError).toHaveBeenCalledWith(viEstimate.save.priceStale),
+    );
+    await waitFor(() =>
+      expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText(AMOUNT)).toHaveValue("500.000");
+    expect(screen.getByLabelText("Đơn giá GLAND")).toHaveValue("0");
+  });
+
+  it("drops the draft of a cost line once it is deleted, so completing the pricing is not locked", async () => {
+    apiDelete.mockResolvedValue({ data: withoutCostLines().current });
+    renderPage();
+    await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Xoá chi phí Thiết kế" }),
+    );
+    fireEvent.click(await confirmDelete());
+
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument(),
+    );
+    expect(complete()).toBeEnabled();
+  });
+
+  it("keeps the draft when deleting the cost line fails", async () => {
+    apiDelete.mockRejectedValue(refusal(409, { message: "x" }));
+    renderPage();
+    await typeCost(AMOUNT, "600000");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Xoá chi phí Thiết kế" }),
+    );
+    fireEvent.click(await confirmDelete());
+
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(viEstimate.save.unsaved)).toBeInTheDocument();
+    expect(screen.getByLabelText(AMOUNT)).toHaveValue("600.000");
+  });
+
+  it("drops the draft of a cost line that a refetch no longer has", async () => {
+    renderPage();
+    await typeCost(AMOUNT, "600000");
+
+    act(() => {
+      client.setQueryData(
+        estimateQueryKeys.detail(7, undefined),
+        withoutCostLines(),
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText(viEstimate.save.clean)).toBeInTheDocument(),
+    );
+    expect(complete()).toBeEnabled();
+  });
+});
+
 describe("toPricingPayload", () => {
   const revision = detail().current as never;
 
@@ -420,7 +588,7 @@ describe("toPricingPayload", () => {
     ).toEqual(["bom:12:unitCost"]);
   });
 
-  it("ignores the drafts of cost lines and of quantities", () => {
+  it("carries cost line amounts beside unit costs and ignores quantity drafts", () => {
     const payload = toPricingPayload(
       {
         "cost:21:amount": "9000",
@@ -431,6 +599,29 @@ describe("toPricingPayload", () => {
     );
 
     expect(payload.items).toEqual([{ lineId: 12, unitCost: 300 }]);
+    expect(payload.costLines).toEqual([{ lineId: 21, amount: 9000 }]);
+    expect(payload.itemKeys).toEqual(["bom:12:unitCost"]);
+    expect(payload.costKeys).toEqual(["cost:21:amount"]);
+    expect(payload.invalidKeys).toEqual([]);
+  });
+
+  it.each(["1.5", "abc", "-1", "1000000000001", ""])(
+    "marks the cost line amount %s as invalid",
+    (raw) => {
+      const payload = toPricingPayload({ "cost:21:amount": raw }, revision);
+
+      expect(payload.invalidKeys).toEqual(["cost:21:amount"]);
+      expect(payload.costLines).toEqual([]);
+    },
+  );
+
+  it("skips an amount equal to the saved one and an amount of a line that is gone", () => {
+    const payload = toPricingPayload(
+      { "cost:21:amount": "500000", "cost:99:amount": "5" },
+      revision,
+    );
+
+    expect(payload.costLines).toEqual([]);
     expect(payload.invalidKeys).toEqual([]);
   });
 

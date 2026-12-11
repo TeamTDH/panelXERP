@@ -20,9 +20,9 @@ function parseOptionsOf(field: DraftField) {
 
 /**
  * The state of one draft revision being edited: what is typed and not saved yet, and the
- * saving of it. Quantities, notes, new lines and unit costs wait for a Save; a cost line's amount
- * saves when it loses focus. Until then a typed value feeds the live totals, and afterwards the
- * server's answer replaces it.
+ * saving of it. Quantities, notes, new lines, unit costs and cost line amounts all wait for a
+ * Save. Until then a typed value feeds the live totals, and afterwards the server's answer
+ * replaces it.
  */
 export function useEstimateEditor(estimateId: number, revisionKey?: number) {
   const edits = useEstimateEdits(estimateId, revisionKey);
@@ -58,6 +58,7 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     if (
       field.kind === "new" ||
       field.kind === "panel" ||
+      field.kind === "cost" ||
       (field.kind === "bom" && field.field === "note")
     ) {
       return;
@@ -79,16 +80,8 @@ export function useEstimateEditor(estimateId: number, revisionKey?: number) {
     const value = parseDraft(raw, parseOptionsOf(field));
     if (value === null || value === saved) {
       drop(field);
-      return;
     }
-    // A line's quantity waits in the draft for the grid's Save; only the other fields save here.
-    if (field.kind === "bom" && field.field === "quantity") return;
-    const settle = { onSettled: () => drop(field) };
-
-    edits.updateCostLine.mutate(
-      { lineId: field.id, data: { amount: value } },
-      settle,
-    );
+    // What is left (a quantity) waits in the draft for the grid's Save.
   };
 
   const busy = Object.values(edits).some((mutation) => mutation.isPending);

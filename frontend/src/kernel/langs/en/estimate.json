@@ -257,7 +257,7 @@
     "invalid": "Some cells are invalid; fix them before saving.",
     "tooMany": "A save carries at most {max} changes: drop some or save in turns.",
     "refused": "The server refused this save (a line or a panel is no longer in the estimate, or the data is invalid). Reload the estimate and try again.",
-    "priceStale": "The estimate changed or no longer awaits pricing, so the unsaved unit costs were dropped. Check the new revision.",
+    "priceStale": "The estimate changed or no longer awaits pricing, so the unsaved unit costs and cost line amounts were dropped. Check the new revision.",
     "itemGone": "A chosen item is no longer in the catalog. Pick the code again in the marked cell."
   }
 }

@@ -13,6 +13,7 @@ import {
   useUndoKeys,
 } from "@plugins/sales/estimate/components/BomSaveBar";
 import {
+  ESTIMATE_COST_AMOUNT_MAX,
   ESTIMATE_UNIT_COST_MAX,
   estimateQueryKeys,
 } from "@plugins/sales/estimate/constants";
@@ -24,18 +25,23 @@ import {
 import type { EstimateEditor } from "@plugins/sales/estimate/hooks/useEstimateEditor";
 import type { EstimateRevision } from "@plugins/sales/estimate/types";
 
-/** The server's cap on the unit costs of one pricing save. */
+/** The server's cap on the unit costs and cost line amounts of one pricing save, together. */
 export const UNIT_COST_SAVE_MAX = 1000;
 
-const COST_KEY = /^bom:\d+:unitCost$/;
-export const isUnitCostKey = (key: string) => COST_KEY.test(key);
+/** What this Save carries: the unit cost of a BOM line and the amount of a cost line. */
+const PRICING_KEY = /^(bom:\d+:unitCost|cost:\d+:amount)$/;
+export const isPricingKey = (key: string) => PRICING_KEY.test(key);
 
 /**
- * The costs typed for the lines the revision still has. A cost equal to the saved one is not
- * sent; one that is no price (negative, over the cap, more than two decimals) is invalid.
+ * The costs and amounts typed for the lines the revision still has. One equal to the saved value
+ * is not sent; a unit cost that is no price (negative, over the cap, more than two decimals) and
+ * an amount that is not whole VND within the cap are invalid.
  */
 export function toPricingPayload(drafts: Drafts, revision: EstimateRevision) {
   const items: Array<{ lineId: number; unitCost: number }> = [];
+  const costLines: Array<{ lineId: number; amount: number }> = [];
+  const itemKeys: string[] = [];
+  const costKeys: string[] = [];
   const invalidKeys: string[] = [];
   for (const panel of revision.panels) {
     for (const line of panel.bomLines) {
@@ -51,15 +57,25 @@ export function toPricingPayload(drafts: Drafts, revision: EstimateRevision) {
         invalidKeys.push(key);
       } else if (value !== (line.unitCost ?? 0)) {
         items.push({ lineId: line.id, unitCost: value });
+        itemKeys.push(key);
+      }
+    }
+    for (const line of panel.costLines ?? []) {
+      const key = `cost:${line.id}:amount`;
+      const raw = drafts[key];
+      if (raw === undefined) continue;
+      const value = parseDraft(raw, { positive: false, integer: true });
+      if (value === null || value > ESTIMATE_COST_AMOUNT_MAX) {
+        invalidKeys.push(key);
+      } else if (value !== line.amount) {
+        costLines.push({ lineId: line.id, amount: value });
+        costKeys.push(key);
       }
     }
   }
-  return {
-    items,
-    invalidKeys,
-    /** `keys[i]` is the draft key of `items[i]`, to mark the cell a 400 names. */
-    keys: items.map((item) => `bom:${item.lineId}:unitCost`),
-  };
+  // `itemKeys[i]` and `costKeys[i]` are the draft keys behind `items[i]` and `costLines[i]`: a
+  // 400 names a cell by its index in its own list.
+  return { items, costLines, itemKeys, costKeys, invalidKeys };
 }
 
 interface PricingSaveBarProps {
@@ -68,7 +84,7 @@ interface PricingSaveBarProps {
   estimateId: number;
 }
 
-/** The Save of the unit costs sales typed: one request for the whole revision, or none. */
+/** The Save of the unit costs and cost line amounts sales typed: one request, or none. */
 export function PricingSaveBar({
   editor,
   revision,
@@ -82,8 +98,8 @@ export function PricingSaveBar({
   const [refused, setRefused] = useState(false);
   const { drafts, edits, canUndo, canRedo, undo, redo } = editor;
   const saving = edits.saveUnitCosts.isPending;
-  const costKeys = Object.keys(drafts).filter(isUnitCostKey);
-  const dirty = costKeys.length > 0;
+  const pricingKeys = Object.keys(drafts).filter(isPricingKey);
+  const dirty = pricingKeys.length > 0;
   // The pending flag lags one render behind a fast second click; the ref closes that gap.
   const sending = useRef(false);
 
@@ -92,17 +108,31 @@ export function PricingSaveBar({
 
   // The bar leaves when pricing ends (priced, superseded, another revision): costs typed for it
   // are dropped with it, or they would keep the complete-pricing button locked with nothing to save them.
-  const leaving = useRef({ costKeys, discard: editor.discardDrafts });
+  const leaving = useRef({ pricingKeys, discard: editor.discardDrafts });
   useEffect(() => {
-    leaving.current = { costKeys, discard: editor.discardDrafts };
+    leaving.current = { pricingKeys, discard: editor.discardDrafts };
   });
   useEffect(
     () => () => {
-      const { costKeys: pending, discard } = leaving.current;
+      const { pricingKeys: pending, discard } = leaving.current;
       if (pending.length > 0) discard(pending);
     },
     [],
   );
+
+  // A draft whose line is no longer in the revision (deleted elsewhere, refetched away) can never
+  // be saved, yet the complete-pricing button stays locked while any draft exists: drop it.
+  useEffect(() => {
+    const present = new Set<string>();
+    for (const panel of revision.panels) {
+      for (const line of panel.bomLines) present.add(`bom:${line.id}:unitCost`);
+      for (const line of panel.costLines ?? []) {
+        present.add(`cost:${line.id}:amount`);
+      }
+    }
+    const orphans = pricingKeys.filter((key) => !present.has(key));
+    if (orphans.length > 0) editor.discardDrafts(orphans);
+  });
 
   const save = () => {
     if (saving || sending.current) return;
@@ -116,27 +146,31 @@ export function PricingSaveBar({
       return;
     }
     const sent = Object.fromEntries(
-      Object.entries(drafts).filter(([key]) => isUnitCostKey(key)),
+      Object.entries(drafts).filter(([key]) => isPricingKey(key)),
     );
-    if (payload.items.length === 0) {
-      // Every cost equals what is stored: there is nothing to send.
-      editor.resetDrafts(sent, isUnitCostKey);
+    const changes = payload.items.length + payload.costLines.length;
+    if (changes === 0) {
+      // Every cost and amount equals what is stored: there is nothing to send.
+      editor.resetDrafts(sent, isPricingKey);
       return;
     }
-    if (payload.items.length > UNIT_COST_SAVE_MAX) {
+    if (changes > UNIT_COST_SAVE_MAX) {
       setTooMany(true);
       return;
     }
     sending.current = true;
     edits.saveUnitCosts.mutate(
-      { items: payload.items },
+      {
+        ...(payload.items.length > 0 && { items: payload.items }),
+        ...(payload.costLines.length > 0 && { costLines: payload.costLines }),
+      },
       {
         onSettled: () => {
           sending.current = false;
         },
         onSuccess: () => {
           editor.setFailedKeys(new Set());
-          editor.resetDrafts(sent, isUnitCostKey);
+          editor.resetDrafts(sent, isPricingKey);
         },
         onError: (error) => {
           const status = isAxiosError(error)
@@ -145,7 +179,7 @@ export function PricingSaveBar({
           // 409: the revision is priced or superseded. 404: a line of the page is not in the
           // revision any more. Either way these drafts belong to a revision that is gone.
           if (status === 409 || status === 404) {
-            editor.discardDrafts(costKeys);
+            editor.discardDrafts(pricingKeys);
             editor.setFailedKeys(new Set());
             // The bar unmounts once the refetch shows the revision priced or superseded, so the
             // reason is told through the notifier, which outlives it.
@@ -157,8 +191,11 @@ export function PricingSaveBar({
           }
           const cells = new Set<string>();
           for (const path of refusalPaths(error)) {
-            const match = /^items\.(\d+)\.unitCost/.exec(path);
-            const key = match ? payload.keys[Number(match[1])] : undefined;
+            const item = /^items\.(\d+)\.unitCost/.exec(path);
+            const cost = /^costLines\.(\d+)\.amount/.exec(path);
+            let key: string | undefined;
+            if (item) key = payload.itemKeys[Number(item[1])];
+            else if (cost) key = payload.costKeys[Number(cost[1])];
             if (key) cells.add(key);
           }
           editor.setFailedKeys(cells);

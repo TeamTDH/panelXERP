@@ -245,19 +245,26 @@ describe("pricing a submitted estimate", () => {
     );
   });
 
-  it("takes whole VND only for a cost line", async () => {
+  it("takes whole VND only for a cost line, sent with the Save and never on blur", async () => {
     apiPatch.mockResolvedValue({ data: detail().current });
     renderPage();
 
     const amount = await screen.findByLabelText("Số tiền Thiết kế");
     fireEvent.change(amount, { target: { value: "1000,5" } });
     fireEvent.blur(amount);
+    expect(apiPatch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: viEstimate.save.save }));
 
     // The mask drops the decimals, so what is saved is a whole number; it must be saved.
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
-    const [url, body] = apiPatch.mock.calls[0] as [string, { amount: number }];
-    expect(url).toBe("/sales/estimates/7/cost-lines/21");
-    expect(Number.isInteger(body.amount)).toBe(true);
+    const [url, body] = apiPatch.mock.calls[0] as [
+      string,
+      { costLines: Array<{ lineId: number; amount: number }> },
+    ];
+    expect(url).toBe("/sales/estimates/7/bom-lines/unit-costs/bulk");
+    expect(body.costLines[0].lineId).toBe(21);
+    expect(Number.isInteger(body.costLines[0].amount)).toBe(true);
   });
 
   it("adds a cost line through the cost-line route of the panel", async () => {

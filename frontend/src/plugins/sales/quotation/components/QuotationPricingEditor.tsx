@@ -1,17 +1,26 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { DetailSection } from "@/kernel/core/components/ui/DetailSection";
 import { LINE_TABLE_SCROLL_CLASS } from "@/kernel/core/components/ui/line-table-styles";
 import { NumberInput } from "@/kernel/core/components/ui/NumberInput";
 import { formatCurrency, formatNumber } from "@/kernel/core/lib/formatters";
 
+import { useUndoKeys } from "@plugins/sales/estimate/components/BomSaveBar";
+import { useDraftHistory } from "@plugins/sales/estimate/hooks/useDraftHistory";
 import {
   PERCENT_DECIMALS,
   type DiscountType,
 } from "@plugins/sales/quotation/constants";
+import { useMarginGrid } from "@plugins/sales/quotation/hooks/useMarginGrid";
 import {
   parseDiscount,
   parseMargin,
@@ -33,6 +42,18 @@ const CELL = "border-b border-border-secondary px-2 py-1.5 align-middle";
 const HEAD =
   "border-b border-border-secondary bg-surface-secondary px-2 py-2 text-left text-xs font-semibold uppercase text-text-tertiary";
 const NUMBER_CELL = `${CELL} text-right tabular-nums`;
+const BUTTON =
+  "inline-flex cursor-pointer items-center gap-1 rounded-[7px] border border-border-secondary px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50";
+
+/** The draft key of a panel's margin in the undo history. */
+const marginKey = (lineId: number) => `margin:${lineId}`;
+
+/** Two typed margins are the same when they read as the same number ("1.50" is "1.5"). */
+function sameMargin(a: string, b: string): boolean {
+  const left = parseMargin(a);
+  const right = parseMargin(b);
+  return left !== null && right !== null ? left === right : a === b;
+}
 
 interface QuotationPricingEditorProps {
   version: QuotationVersion;
@@ -70,7 +91,34 @@ export function QuotationPricingEditor({
     }),
     [version],
   );
-  const [margins, setMargins] = useState<Record<number, string>>(saved.margins);
+  // The typed margins live in an undo history; what is not typed is the stored value.
+  const history = useDraftHistory();
+  const {
+    drafts: marginDrafts,
+    set: setDraft,
+    setMany,
+    reset,
+    undo,
+    redo,
+  } = history;
+  const margins = useMemo(
+    () =>
+      Object.fromEntries(
+        version.lines.map((line) => [
+          line.id,
+          marginDrafts[marginKey(line.id)] ?? saved.margins[line.id],
+        ]),
+      ) as Record<number, string>,
+    [version, marginDrafts, saved],
+  );
+  const grid = useMarginGrid({
+    lineIds: version.lines.map((line) => line.id),
+    enabled: editable,
+    textOf: (row) => margins[version.lines[row].id] ?? "",
+    keyOf: marginKey,
+    apply: setMany,
+  });
+  const { clearMarks } = grid;
   const [discountType, setDiscountType] = useState<DiscountType>(
     saved.discountType,
   );
@@ -82,6 +130,9 @@ export function QuotationPricingEditor({
       .filter((line) => parseMargin(margins[line.id] ?? "") === null)
       .map((line) => line.id),
   );
+  /** A margin that cannot be saved, or that a paste or fill refused: shown red. */
+  const marginMarked = (lineId: number) =>
+    marginErrors.has(lineId) || grid.refused.has(lineId);
   const parsedDiscount = parseDiscount(discountValue, discountType);
 
   const live = computeQuotationFigures({
@@ -107,7 +158,7 @@ export function QuotationPricingEditor({
   }
 
   const changedLines = version.lines.filter(
-    (line) => margins[line.id] !== saved.margins[line.id],
+    (line) => !sameMargin(margins[line.id], saved.margins[line.id]),
   );
   const dirty =
     changedLines.length > 0 ||
@@ -122,7 +173,41 @@ export function QuotationPricingEditor({
   // Leaving the version (another one pinned) leaves nothing unsaved behind.
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  // What a Save carries is cleared from the history once the stored margins change: the effect
+  // follows the margin values, not the version object, so a terms Save or a refetch that changes
+  // no margin leaves what is typed alone.
+  const sentRef = useRef<Record<string, string>>({});
+  const savedSignature = JSON.stringify(saved.margins);
+  useEffect(() => {
+    reset(sentRef.current, (key) => key.startsWith("margin:"));
+    sentRef.current = {};
+    clearMarks();
+  }, [savedSignature, reset, clearMarks]);
+  // Once a Save ends, what it sent is settled or refused. A refused one must not stay: a later
+  // read that changes another panel's margin would clear the draft the user still holds. This
+  // runs after the effect above, so a successful Save has already cleared its own margins.
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !saving) sentRef.current = {};
+    wasSaving.current = saving;
+  }, [saving]);
+
+  // Ctrl+Z / Ctrl+Y act only on a draft that is not being saved.
+  const stepAllowed = editable && !saving;
+  const undoStep = useCallback(() => {
+    if (!stepAllowed) return;
+    undo();
+    clearMarks();
+  }, [stepAllowed, undo, clearMarks]);
+  const redoStep = useCallback(() => {
+    if (!stepAllowed) return;
+    redo();
+    clearMarks();
+  }, [stepAllowed, redo, clearMarks]);
+  useUndoKeys(undoStep, redoStep);
+
   const save = () => {
+    sentRef.current = { ...marginDrafts };
     onSave({
       lines: version.lines.map((line) => ({
         lineId: line.id,
@@ -150,18 +235,36 @@ export function QuotationPricingEditor({
       title={t("panels.title")}
       action={
         editable ? (
-          <button
-            type="button"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border border-brand bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!dirty || !valid || saving}
-            onClick={save}
-          >
-            {t("pricing.save")}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={!history.canUndo || saving}
+              onClick={undoStep}
+            >
+              {t("pricing.undo")}
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={!history.canRedo || saving}
+              onClick={redoStep}
+            >
+              {t("pricing.redo")}
+            </button>
+            <button
+              type="button"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border border-brand bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!dirty || !valid || saving}
+              onClick={save}
+            >
+              {t("pricing.save")}
+            </button>
+          </div>
         ) : null
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5" {...grid.wrapperProps}>
         {version.lines.map((line, index) => {
           const priced = figures.lines[index];
           return (
@@ -171,7 +274,10 @@ export function QuotationPricingEditor({
               data-testid={`panel-${line.id}`}
             >
               <div className={LINE_TABLE_SCROLL_CLASS}>
-                <table className="w-full min-w-[820px] border-separate border-spacing-0 text-sm">
+                <table
+                  // A drag across the cells selects cells, not the page text under them.
+                  className={`w-full min-w-[820px] border-separate border-spacing-0 text-sm ${editable ? "select-none" : ""}`}
+                >
                   <thead>
                     <tr>
                       <th className={`${HEAD} w-12`}>{t("panels.position")}</th>
@@ -212,22 +318,24 @@ export function QuotationPricingEditor({
                       <td className={NUMBER_CELL}>
                         {formatCurrency(line.unitCost)}
                       </td>
-                      <td className={NUMBER_CELL}>
+                      <td
+                        className={`${NUMBER_CELL} ${editable && grid.inSelection(index) ? "bg-info-bg" : ""}`}
+                        {...(editable ? grid.tdProps(index) : {})}
+                      >
                         {editable ? (
                           <NumberInput
                             aria-label={t("panels.marginOf", { tag: line.tag })}
-                            aria-invalid={marginErrors.has(line.id)}
-                            error={marginErrors.has(line.id)}
+                            aria-invalid={marginMarked(line.id)}
+                            error={marginMarked(line.id)}
                             className="w-24 text-right"
                             value={margins[line.id] ?? ""}
                             decimalScale={PERCENT_DECIMALS}
                             allowNegative={false}
-                            onChange={(event) =>
-                              setMargins((previous) => ({
-                                ...previous,
-                                [line.id]: event.target.value,
-                              }))
-                            }
+                            {...grid.cellProps(index)}
+                            onChange={(event) => {
+                              setDraft(marginKey(line.id), event.target.value);
+                              clearMarks();
+                            }}
                           />
                         ) : (
                           `${formatNumber(line.marginPercent, { maximumFractionDigits: PERCENT_DECIMALS })}%`
@@ -253,6 +361,12 @@ export function QuotationPricingEditor({
             </section>
           );
         })}
+
+        {grid.skipped > 0 ? (
+          <p role="status" className="text-sm text-danger-text">
+            {t("pricing.skipped", { count: grid.skipped })}
+          </p>
+        ) : null}
 
         <QuotationTotals
           editable={editable}

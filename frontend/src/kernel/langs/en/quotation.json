@@ -79,6 +79,9 @@
     "vatRate": "VAT rate",
     "total": "Total",
     "hint": "Figures shown while typing are for reference; the system calculates and stores them when you save. A percent discount is at most {max}.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "skipped": "{count} cells were skipped because they are not a valid margin and were not applied.",
     "save": "Save pricing"
   },
   "validation": {
