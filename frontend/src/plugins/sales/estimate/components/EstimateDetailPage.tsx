@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/kernel/core/auth/AuthContext";
 import { ConfirmDialog } from "@/kernel/core/components/ui/ConfirmDialog";
@@ -39,48 +39,60 @@ import { isEstimateWriter } from "@plugins/sales/estimate/utils/estimate-writer"
 import { requestPageRoutes } from "@plugins/sales/request/constants";
 
 import { BomSaveBar } from "./BomSaveBar";
+import { DraftRestoreBar } from "./DraftRestoreBar";
 import { EstimateEditor } from "./EstimateEditor";
 import { EstimateLayoutPreview } from "./EstimateLayoutPreview";
 import { EstimateStatusBadge } from "./EstimateStatusBadge";
+import {
+  EstimateTabBar,
+  type TabCloseActions,
+  type TabCloseInfo,
+} from "./EstimateTabBar";
 import { PricingSaveBar } from "./PricingSaveBar";
 
 /** Request states in which an estimate may still be edited, submitted or revised. */
 const REVISABLE_REQUEST_STATUSES = ["estimating", "estimated"];
 
+type EstimateDetail = NonNullable<ReturnType<typeof useEstimate>["data"]>;
+
+/** The breadcrumb and header the loading, missing and loaded views share. */
+function useDetailChrome() {
+  const t = useTranslations("estimate");
+  const icon = estimateFeature.items[0]?.icon ?? "calculator";
+  return {
+    icon,
+    listCrumb: { label: t("title"), href: estimatePageRoutes.list, icon },
+    pageHeader: { pageTitle: t("title"), pageDescription: t("description") },
+  };
+}
+
+/**
+ * Loads the estimate. The part that holds the draft is a child with a `key` of estimate and
+ * revision, so another estimate or revision starts with its own draft and the old one is stored
+ * on the way out.
+ */
 export function EstimateDetailPage() {
   const t = useTranslations("estimate");
-  const tCommon = useTranslations("common");
   const estimateId = useEntityIdParam();
-  const { can, user } = useAuth();
+  const { icon, listCrumb, pageHeader } = useDetailChrome();
 
+  /** Pinning an older revision belongs to one estimate: another tab starts on the latest. */
+  const [pin, setPin] = useState<
+    { id: number; revision: number } | undefined
+  >();
   /** `undefined` follows the latest revision; a number pins an older one. */
-  const [pinnedRevision, setPinnedRevision] = useState<number | undefined>();
-  const [confirm, setConfirm] = useState<"submit" | "revise" | "price" | null>(
-    null,
-  );
+  const pinnedRevision = pin?.id === estimateId ? pin?.revision : undefined;
+  // What the tab bar needs from the body to ask "Save and close": its Save and its draft.
+  const [closeInfo, setCloseInfo] = useState<TabCloseInfo | null>(null);
+  const closeActions = useRef<TabCloseActions | null>(null);
 
   const estimateQuery = useEstimate(estimateId, pinnedRevision);
-  const editor = useEstimateEditor(estimateId ?? 0, pinnedRevision);
-  const submit = useSubmitEstimate();
-  const revise = useReviseEstimate();
-  const price = usePriceEstimate();
 
   const estimate = estimateQuery.data;
-  const icon = estimateFeature.items[0]?.icon ?? "calculator";
   const isMissing =
     !estimateId ||
     isNotFoundError(estimateQuery.error) ||
     (!estimateQuery.isLoading && !estimateQuery.isError && !estimate);
-
-  const listCrumb = {
-    label: t("title"),
-    href: estimatePageRoutes.list,
-    icon,
-  };
-  const pageHeader = {
-    pageTitle: t("title"),
-    pageDescription: t("description"),
-  };
 
   const fallback = (() => {
     if (estimateId && estimateQuery.isLoading) {
@@ -107,17 +119,82 @@ export function EstimateDetailPage() {
     return null;
   })();
 
+  let tabStatus: "loading" | "missing" | "ready" = "loading";
+  if (estimate) tabStatus = "ready";
+  else if (isMissing) tabStatus = "missing";
+
+  // Outside the keyed body, so the row of tabs and its close question outlive a tab switch.
+  const tabBar = (
+    <EstimateTabBar
+      estimateId={estimateId ?? null}
+      code={estimate?.code}
+      latestRevision={estimate?.latestRevision}
+      status={tabStatus}
+      closeInfo={closeInfo}
+      actionsRef={closeActions}
+    />
+  );
+
   if (fallback || !estimate) {
     return (
-      <DetailPageLayout
-        {...pageHeader}
-        breadcrumbs={[listCrumb, { label: t("detailTitle") }]}
-        title={t("detailTitle")}
-      >
-        {fallback}
-      </DetailPageLayout>
+      <>
+        {tabBar}
+        <DetailPageLayout
+          {...pageHeader}
+          breadcrumbs={[listCrumb, { label: t("detailTitle") }]}
+          title={t("detailTitle")}
+        >
+          {fallback}
+        </DetailPageLayout>
+      </>
     );
   }
+
+  return (
+    <>
+      {tabBar}
+      <EstimateDetailBody
+        key={`${estimate.id}-${estimate.current.revision}`}
+        estimate={estimate}
+        pinnedRevision={pinnedRevision}
+        onPinRevision={(revision) =>
+          setPin(
+            revision === undefined ? undefined : { id: estimate.id, revision },
+          )
+        }
+        onCloseInfo={setCloseInfo}
+        closeActionsRef={closeActions}
+      />
+    </>
+  );
+}
+
+interface EstimateDetailBodyProps {
+  estimate: EstimateDetail;
+  pinnedRevision: number | undefined;
+  onPinRevision: (revision: number | undefined) => void;
+  onCloseInfo: (info: TabCloseInfo | null) => void;
+  closeActionsRef: React.RefObject<TabCloseActions | null>;
+}
+
+function EstimateDetailBody({
+  estimate,
+  pinnedRevision,
+  onPinRevision,
+  onCloseInfo,
+  closeActionsRef,
+}: EstimateDetailBodyProps) {
+  const t = useTranslations("estimate");
+  const tCommon = useTranslations("common");
+  const { can, user } = useAuth();
+  const { listCrumb, pageHeader } = useDetailChrome();
+  const [confirm, setConfirm] = useState<"submit" | "revise" | "price" | null>(
+    null,
+  );
+
+  const submit = useSubmitEstimate();
+  const revise = useReviseEstimate();
+  const price = usePriceEstimate();
 
   const revision = estimate.current;
   const unverifiedAiCount = revision.unverifiedAiCount ?? 0;
@@ -136,10 +213,6 @@ export function EstimateDetailPage() {
     revision.panels.every((panel) => panel.bomLines.length > 0);
   const canSubmit =
     can(EstimatePermission.submit) && isDraft && isLatest && writable;
-  const unsavedBlocker = editor.unsaved ? t("submitBlocked.unsaved") : null;
-  const submitBlocker = complete
-    ? unsavedBlocker
-    : t("submitBlocked.incomplete");
   const canRevise =
     can(EstimatePermission.create) &&
     revision.status === "submitted" &&
@@ -155,9 +228,41 @@ export function EstimateDetailPage() {
     revision.pricedAt == null &&
     estimate.request.status === "estimated";
 
+  // The draft is kept per user, estimate and real revision number (not "latest"). Prices follow
+  // the permission to see or set them, as in the grid.
+  const editor = useEstimateEditor(estimate.id, pinnedRevision, {
+    userId: user?.id,
+    revision: revision.revision,
+    baseUpdatedAt: revision.updatedAt ?? null,
+    canSeePrices:
+      can(ItemPermission.referencePriceRead) || can(EstimatePermission.price),
+    canEdit: editable || pricing,
+  });
+  // Tell the tab bar what closing this estimate's tab would lose and what it can do about it.
+  const stale = editor.pendingRestore?.stale ?? false;
+  const pending = editor.pendingRestore !== null;
+  const { hasSave } = editor;
+  useEffect(() => {
+    onCloseInfo({ estimateId: estimate.id, canSave: hasSave, pending, stale });
+    return () => onCloseInfo(null);
+  }, [onCloseInfo, estimate.id, hasSave, pending, stale]);
+  useEffect(() => {
+    closeActionsRef.current = {
+      save: editor.saveCurrent,
+      discard: editor.discardAll,
+    };
+    return () => {
+      closeActionsRef.current = null;
+    };
+  });
+  const unsavedBlocker = editor.unsaved ? t("submitBlocked.unsaved") : null;
+  const submitBlocker = complete
+    ? unsavedBlocker
+    : t("submitBlocked.incomplete");
+
   const pinRevision = (key: string) => {
     const next = Number(key);
-    setPinnedRevision(next === estimate.latestRevision ? undefined : next);
+    onPinRevision(next === estimate.latestRevision ? undefined : next);
   };
 
   return (
@@ -281,6 +386,14 @@ export function EstimateDetailPage() {
           ) : null}
         </DetailSection>
 
+        {editor.pendingRestore ? (
+          <DraftRestoreBar
+            pending={editor.pendingRestore}
+            onRestore={editor.restore}
+            onDiscard={editor.discard}
+          />
+        ) : null}
+
         {editable ? (
           <BomSaveBar
             editor={editor}
@@ -366,7 +479,7 @@ export function EstimateDetailPage() {
         onCancel={() => setConfirm(null)}
         onConfirm={() =>
           revise.mutate(estimate.id, {
-            onSuccess: () => setPinnedRevision(undefined),
+            onSuccess: () => onPinRevision(undefined),
             onSettled: () => setConfirm(null),
           })
         }

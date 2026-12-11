@@ -134,76 +134,95 @@ export function PricingSaveBar({
     if (orphans.length > 0) editor.discardDrafts(orphans);
   });
 
-  const save = () => {
-    if (saving || sending.current) return;
-    const payload = toPricingPayload(drafts, revision);
-    setInvalid(false);
-    setTooMany(false);
-    setRefused(false);
-    if (payload.invalidKeys.length > 0) {
-      editor.setFailedKeys(new Set(payload.invalidKeys));
-      setInvalid(true);
-      return;
-    }
-    const sent = Object.fromEntries(
-      Object.entries(drafts).filter(([key]) => isPricingKey(key)),
-    );
-    const changes = payload.items.length + payload.costLines.length;
-    if (changes === 0) {
-      // Every cost and amount equals what is stored: there is nothing to send.
-      editor.resetDrafts(sent, isPricingKey);
-      return;
-    }
-    if (changes > UNIT_COST_SAVE_MAX) {
-      setTooMany(true);
-      return;
-    }
-    sending.current = true;
-    edits.saveUnitCosts.mutate(
-      {
-        ...(payload.items.length > 0 && { items: payload.items }),
-        ...(payload.costLines.length > 0 && { costLines: payload.costLines }),
-      },
-      {
-        onSettled: () => {
-          sending.current = false;
+  /** Saves the prices; resolves `true` when it saved (or had nothing to save), else `false`. */
+  const run = () =>
+    new Promise<boolean>((resolve) => {
+      if (saving || sending.current) return resolve(false);
+      const payload = toPricingPayload(drafts, revision);
+      setInvalid(false);
+      setTooMany(false);
+      setRefused(false);
+      if (payload.invalidKeys.length > 0) {
+        editor.setFailedKeys(new Set(payload.invalidKeys));
+        setInvalid(true);
+        return resolve(false);
+      }
+      const sent = Object.fromEntries(
+        Object.entries(drafts).filter(([key]) => isPricingKey(key)),
+      );
+      const changes = payload.items.length + payload.costLines.length;
+      if (changes === 0) {
+        // Every cost and amount equals what is stored: there is nothing to send.
+        editor.resetDrafts(sent, isPricingKey);
+        return resolve(true);
+      }
+      if (changes > UNIT_COST_SAVE_MAX) {
+        setTooMany(true);
+        return resolve(false);
+      }
+      sending.current = true;
+      edits.saveUnitCosts.mutate(
+        {
+          ...(payload.items.length > 0 && { items: payload.items }),
+          ...(payload.costLines.length > 0 && { costLines: payload.costLines }),
         },
-        onSuccess: () => {
-          editor.setFailedKeys(new Set());
-          editor.resetDrafts(sent, isPricingKey);
-        },
-        onError: (error) => {
-          const status = isAxiosError(error)
-            ? error.response?.status
-            : undefined;
-          // 409: the revision is priced or superseded. 404: a line of the page is not in the
-          // revision any more. Either way these drafts belong to a revision that is gone.
-          if (status === 409 || status === 404) {
-            editor.discardDrafts(pricingKeys);
+        {
+          onSettled: () => {
+            sending.current = false;
+          },
+          onSuccess: () => {
             editor.setFailedKeys(new Set());
-            // The bar unmounts once the refetch shows the revision priced or superseded, so the
-            // reason is told through the notifier, which outlives it.
-            showError(t("priceStale"));
-            void qc.invalidateQueries({
-              queryKey: estimateQueryKeys.detailAll(estimateId),
-            });
-            return;
-          }
-          const cells = new Set<string>();
-          for (const path of refusalPaths(error)) {
-            const item = /^items\.(\d+)\.unitCost/.exec(path);
-            const cost = /^costLines\.(\d+)\.amount/.exec(path);
-            let key: string | undefined;
-            if (item) key = payload.itemKeys[Number(item[1])];
-            else if (cost) key = payload.costKeys[Number(cost[1])];
-            if (key) cells.add(key);
-          }
-          editor.setFailedKeys(cells);
-          if (status === 400 && cells.size === 0) setRefused(true);
+            editor.resetDrafts(sent, isPricingKey);
+            resolve(true);
+          },
+          onError: (error) => {
+            resolve(false);
+            const status = isAxiosError(error)
+              ? error.response?.status
+              : undefined;
+            // 409: the revision is priced or superseded. 404: a line of the page is not in the
+            // revision any more. Either way these drafts belong to a revision that is gone.
+            if (status === 409 || status === 404) {
+              editor.discardDrafts(pricingKeys);
+              editor.setFailedKeys(new Set());
+              // The bar unmounts once the refetch shows the revision priced or superseded, so the
+              // reason is told through the notifier, which outlives it.
+              showError(t("priceStale"));
+              void qc.invalidateQueries({
+                queryKey: estimateQueryKeys.detailAll(estimateId),
+              });
+              return;
+            }
+            const cells = new Set<string>();
+            for (const path of refusalPaths(error)) {
+              const item = /^items\.(\d+)\.unitCost/.exec(path);
+              const cost = /^costLines\.(\d+)\.amount/.exec(path);
+              let key: string | undefined;
+              if (item) key = payload.itemKeys[Number(item[1])];
+              else if (cost) key = payload.costKeys[Number(cost[1])];
+              if (key) cells.add(key);
+            }
+            editor.setFailedKeys(cells);
+            if (status === 400 && cells.size === 0) setRefused(true);
+          },
         },
-      },
-    );
+      );
+    });
+
+  const save = () => {
+    void run();
   };
+
+  // The newest run, which the editor calls when a tab is closed with "Save and close".
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  const { registerSave } = editor;
+  useEffect(() => {
+    registerSave(() => runRef.current());
+    return () => registerSave(null);
+  }, [registerSave]);
 
   return (
     <div className="flex flex-col gap-2">

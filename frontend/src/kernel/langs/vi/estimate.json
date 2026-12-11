@@ -33,6 +33,24 @@
     "unsaved": "Đang lưu thay đổi, vui lòng chờ."
   },
   "olderRevision": "Đây là bản cũ, chỉ để xem.",
+  "tabs": {
+    "label": "Dự toán đang mở",
+    "unsaved": "Có nháp chưa lưu",
+    "close": "Đóng tab {code}",
+    "list": "Danh sách dự toán",
+    "closeTitle": "Đóng dự toán {code}?",
+    "closeDescription": "Dự toán này còn nháp chưa lưu. Lưu rồi đóng, hay đóng và bỏ nháp?",
+    "closeDiscardOnly": "Dự toán này còn nháp chưa lưu nhưng không thể lưu từ đây. Đóng sẽ bỏ nháp.",
+    "saveAndClose": "Lưu rồi đóng",
+    "discardAndClose": "Đóng bỏ nháp"
+  },
+  "draft": {
+    "found": "Có nháp chưa lưu từ {time}.",
+    "restore": "Khôi phục",
+    "discard": "Bỏ nháp",
+    "stale": "Dự toán đã thay đổi kể từ lúc đó nên chỉ có thể bỏ nháp này.",
+    "readOnly": "Dự toán này không còn sửa được nên chỉ có thể bỏ nháp này."
+  },
   "readOnlyNoRights": "Bạn chỉ có quyền xem bản dự toán này.",
   "pricing": {
     "awaiting": "Chờ điền giá",

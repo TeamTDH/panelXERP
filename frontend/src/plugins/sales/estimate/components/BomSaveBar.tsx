@@ -349,63 +349,84 @@ export function BomSaveBar({ editor, revision, estimateId }: BomSaveBarProps) {
   useLeaveGuard(dirty);
   useUndoKeys(undo, redo);
 
-  const save = () => {
-    if (saving || sending.current || looking) return;
-    const payload = toBulkPayload(drafts, revision);
-    setConflict(false);
-    setInvalid(false);
-    setTooMany(false);
-    setRefused(false);
-    setItemGone(false);
-    if (payload.invalidKeys.length > 0) {
-      editor.setFailedKeys(new Set(payload.invalidKeys));
-      setInvalid(true);
-      return;
-    }
-    const sent = Object.fromEntries(
-      Object.entries(drafts).filter(([key]) => isGridKey(key)),
-    );
-    const changes =
-      payload.dto.update.length +
-      payload.dto.create.length +
-      payload.dto.delete.length +
-      payload.dto.panels.length;
-    if (changes === 0) {
-      // Every entry equals what is stored: there is nothing to send.
-      editor.resetDrafts(sent, isGridKey);
-      return;
-    }
-    if (changes > BULK_SAVE_MAX_CHANGES) {
-      setTooMany(true);
-      return;
-    }
-    sending.current = true;
-    edits.saveBomLines.mutate(payload.dto, {
-      onSettled: () => {
-        sending.current = false;
-      },
-      onSuccess: () => {
-        editor.setFailedKeys(new Set());
+  /** Saves the grid; resolves `true` when it saved (or had nothing to save), else `false`. */
+  const run = () =>
+    new Promise<boolean>((resolve) => {
+      if (saving || sending.current || looking) return resolve(false);
+      const payload = toBulkPayload(drafts, revision);
+      setConflict(false);
+      setInvalid(false);
+      setTooMany(false);
+      setRefused(false);
+      setItemGone(false);
+      if (payload.invalidKeys.length > 0) {
+        editor.setFailedKeys(new Set(payload.invalidKeys));
+        setInvalid(true);
+        return resolve(false);
+      }
+      const sent = Object.fromEntries(
+        Object.entries(drafts).filter(([key]) => isGridKey(key)),
+      );
+      const changes =
+        payload.dto.update.length +
+        payload.dto.create.length +
+        payload.dto.delete.length +
+        payload.dto.panels.length;
+      if (changes === 0) {
+        // Every entry equals what is stored: there is nothing to send.
         editor.resetDrafts(sent, isGridKey);
-      },
-      onError: (error) => {
-        const status = isAxiosError(error) ? error.response?.status : undefined;
-        if (status === 409) setConflict(true);
-        if (status === 404 && payload.relinkCodeKeys.length > 0) {
-          editor.setFailedKeys(new Set(payload.relinkCodeKeys));
-          setItemGone(true);
-          return;
-        }
-        const cells = refusedKeys(error, payload);
-        editor.setFailedKeys(new Set(cells));
-        // A 400 or 404 that names no cell (a bad list, a line or panel that is gone) has none
-        // to mark, so it is told here and the draft stays.
-        if ((status === 400 || status === 404) && cells.length === 0) {
-          setRefused(true);
-        }
-      },
+        return resolve(true);
+      }
+      if (changes > BULK_SAVE_MAX_CHANGES) {
+        setTooMany(true);
+        return resolve(false);
+      }
+      sending.current = true;
+      edits.saveBomLines.mutate(payload.dto, {
+        onSettled: () => {
+          sending.current = false;
+        },
+        onSuccess: () => {
+          editor.setFailedKeys(new Set());
+          editor.resetDrafts(sent, isGridKey);
+          resolve(true);
+        },
+        onError: (error) => {
+          resolve(false);
+          const status = isAxiosError(error)
+            ? error.response?.status
+            : undefined;
+          if (status === 409) setConflict(true);
+          if (status === 404 && payload.relinkCodeKeys.length > 0) {
+            editor.setFailedKeys(new Set(payload.relinkCodeKeys));
+            setItemGone(true);
+            return;
+          }
+          const cells = refusedKeys(error, payload);
+          editor.setFailedKeys(new Set(cells));
+          // A 400 or 404 that names no cell (a bad list, a line or panel that is gone) has none
+          // to mark, so it is told here and the draft stays.
+          if ((status === 400 || status === 404) && cells.length === 0) {
+            setRefused(true);
+          }
+        },
+      });
     });
+
+  const save = () => {
+    void run();
   };
+
+  // The newest run, which the editor calls when a tab is closed with "Save and close".
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  const { registerSave } = editor;
+  useEffect(() => {
+    registerSave(() => runRef.current());
+    return () => registerSave(null);
+  }, [registerSave]);
 
   const reload = () => {
     editor.resetDrafts(drafts);
