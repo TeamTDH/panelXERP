@@ -141,6 +141,8 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
    - "Vật tư của tủ" → chọn vật tư, nhập số lượng. Kỹ sư không nhập đơn giá.
    - Cột Tồn kho / Khả dụng / Thiếu cho biết kho đang có bao nhiêu.
    - Mọi sửa trong lưới (số lượng, ghi chú, mã, xoá dòng, số lượng tủ) là **nháp**: bấm **"Lưu"** một lần để áp dụng, **"Hoàn tác"/"Làm lại"** trước đó. Tối đa 200 thay đổi mỗi lần lưu.
+   - **Nháp tự lưu**: những gì gõ trong lưới được giữ trong trình duyệt của bạn (theo tài khoản, dự toán và số bản), nên tải lại trang hay đóng tab không làm mất. Mở lại thì hiện thanh **"Có nháp chưa lưu từ …"**: **"Khôi phục"** đưa nháp vào lưới, **"Bỏ nháp"** xoá nó; chưa chọn thì chưa có gì thay đổi và nút "Gửi dự toán" bị khoá. Nếu dự toán đã đổi kể từ lúc đó, hoặc bản này không còn sửa được, chỉ có "Bỏ nháp". Nháp quá 14 ngày tự xoá; đăng xuất xoá nháp của tài khoản đó, còn hết phiên thì giữ lại. Ô giá chỉ được lưu cho người có quyền xem hoặc điền giá.
+   - **Nhiều dự toán cùng lúc**: thanh **tab** phía trên màn chi tiết Dự toán liệt kê các dự toán đã mở (tối đa 20, nhớ qua tải lại trang). Bấm tab để chuyển, bấm **+** để về danh sách. Tab còn nháp có chấm vàng. Bấm ✕ trên tab còn nháp sẽ hỏi **"Lưu rồi đóng"** (chỉ đóng khi lưu thành công), **"Đóng bỏ nháp"** hoặc **"Huỷ"**; nếu đang chờ chọn Khôi phục/Bỏ, nháp đã cũ hoặc không lưu được từ đây thì chỉ còn "Đóng bỏ nháp" và "Huỷ".
    - **Xoá dòng** (nút trên dòng hoặc menu chuột phải, được cho nhiều dòng đang chọn): dòng bị gạch ngang và không tính vào tổng; chỉ thực sự xoá khi bấm "Lưu". Hoàn tác được trước đó.
    - **Đổi mã vật tư** ở dòng đã lưu: gõ mã rồi chọn từ gợi ý (hoặc gõ đúng mã). Tên, hãng, ĐVT và giá vốn lấy theo vật tư mới (giá tham chiếu). Mã không có trong danh mục thì ô báo đỏ và chặn Lưu. Dòng AI đổi mã được coi là đã xác nhận.
    - **Tên / Hãng / ĐVT** chỉ sửa tay được ở dòng tự do (không gắn vật tư danh mục); tên và ĐVT không được để trống.
@@ -450,6 +452,7 @@ Dùng kịch bản này để demo hoặc kiểm thử một vòng đầy đủ.
   - Kết quả AI luôn cần kỹ sư kiểm tra.
   - Chưa kiểm trên giao diện thật: tải lại trang giữa lúc đang chạy; sửa dự toán khi đang có lượt chạy lại.
   - Môi trường dev (LocalStack) không giữ dữ liệu khi tạo lại container: file đã tải lên sẽ mất, AI bỏ qua file đó và ghi chú.
+- **Dự toán (nháp và tab):** nháp nằm trong một trình duyệt nên không theo bạn sang máy khác; hoàn tác không giữ qua tải lại hay đổi tab; "Đóng bỏ nháp" chỉ xoá nháp của bản mới nhất (nháp bản cũ tự hết hạn sau 14 ngày); "đánh dấu ô đã xem" chưa làm. Chưa kiểm trên giao diện thật: nháp lỗi thời, lọc giá theo quyền, hết phiên.
 - **P4 – QC và giao hàng:** chưa in PDF phiếu giao hay báo cáo QC, chưa có chữ ký điện tử của khách, chưa trừ kho thành phẩm, chưa có chi phí giao hàng; không xoá được ảnh hay tệp đã tải, không huỷ được lắp đặt và biên bản nghiệm thu, không sửa được lượt QC đã ghi; không sửa được địa chỉ của phiếu giao và của lắp đặt sau khi lập.
 - **P5 – Kế toán** và **P6 – Báo cáo/KPI**; hoá đơn điện tử.
 - Duyệt đề nghị mua; nhiều kho / chuyển kho; lô và serial; gửi PO qua email.
