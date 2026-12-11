@@ -1,11 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsInt,
   IsNumber,
+  IsOptional,
   Max,
   Min,
   ValidateBy,
@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 
 import {
+  MAX_COST_LINE_AMOUNT,
   MAX_UNIT_COST,
   MAX_UNIT_COST_ITEMS,
 } from '@plugins/sales/estimate/constants/estimate.constant';
@@ -68,13 +69,39 @@ export class UnitCostItemDto {
   unitCost: number;
 }
 
-/** The unit costs sales typed for a whole revision, saved together. */
+/** One cost line amount of the bulk save; whole VND, and only a JSON number passes, as above. */
+export class CostLineAmountItemDto {
+  @ApiProperty({ description: 'The cost line of the revision being priced' })
+  @IsInt({ message: 'lineId must be an integer.' })
+  @Min(1)
+  lineId: number;
+
+  @ApiProperty({ description: 'Amount in whole VND', minimum: 0 })
+  @IsInt({ message: 'Amount must be a whole number of VND.' })
+  @Min(0, { message: 'Amount must not be negative.' })
+  @Max(MAX_COST_LINE_AMOUNT, { message: 'Amount is too large.' })
+  amount: number;
+}
+
+/**
+ * What sales typed for a whole revision, saved together: unit costs of BOM lines and amounts of
+ * cost lines. Both lists are optional here and `items + costLines` is checked as 1 to
+ * `MAX_UNIT_COST_ITEMS` by the service, so a body with neither (or a `null`) is still a 400.
+ */
 export class BulkPriceBomLinesDto {
-  @ApiProperty({ type: [UnitCostItemDto] })
+  @ApiPropertyOptional({ type: [UnitCostItemDto] })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(MAX_UNIT_COST_ITEMS)
   @ValidateNested({ each: true })
   @Type(() => UnitCostItemDto)
-  items: UnitCostItemDto[];
+  items?: UnitCostItemDto[];
+
+  @ApiPropertyOptional({ type: [CostLineAmountItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_UNIT_COST_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => CostLineAmountItemDto)
+  costLines?: CostLineAmountItemDto[];
 }

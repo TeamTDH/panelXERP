@@ -378,6 +378,93 @@ describe('EstimateController', () => {
       },
     );
 
+    describe('cost line amounts on the bulk pricing route', () => {
+      /** A submitted estimate with one cost line on its panel, priced by sales A. */
+      const withCostLine = async () => {
+        const made = await submitted();
+        const added = bodyOf(
+          await post(`/${made.id}/panels/${made.panelId}/cost-lines`, SALES_A, {
+            category: 'labor',
+            amount: 100,
+          }).expect(201),
+        );
+        return { ...made, costId: added.panels[0].costLines[0].id };
+      };
+      const bulk = (id: number) => `/${id}/bom-lines/unit-costs/bulk`;
+
+      it('saves cost lines alone or with unit costs through the real pipe', async () => {
+        const { id, lineId, costId } = await withCostLine();
+
+        await patch(bulk(id), SALES_A, {
+          costLines: [{ lineId: costId, amount: 250 }],
+        }).expect(200);
+        expect(fixture.costLines.rows[0].amount).toBe(250);
+
+        await patch(bulk(id), MANAGER, {
+          items: [{ lineId, unitCost: 9 }],
+          costLines: [{ lineId: costId, amount: 0 }],
+        }).expect(200);
+        expect(fixture.bomLines.rows[0].unitCost).toBe(9);
+        expect(fixture.costLines.rows[0].amount).toBe(0);
+      });
+
+      it('answers 403 to an engineer, 404 to another sales user and keeps the amount', async () => {
+        const { id, costId } = await withCostLine();
+        const body = { costLines: [{ lineId: costId, amount: 5 }] };
+
+        await patch(bulk(id), ENGINEER_A, body).expect(403);
+        await patch(bulk(id), SALES_B, body).expect(404);
+
+        expect(fixture.costLines.rows[0].amount).toBe(100);
+      });
+
+      it.each([
+        ['an empty body', {}],
+        ['two empty lists', { items: [], costLines: [] }],
+        ['null lists', { items: null, costLines: null }],
+        ['no cost line', { costLines: [] }],
+        ['a blank amount', { costLines: [{ lineId: 1, amount: '' }] }],
+        ['a null amount', { costLines: [{ lineId: 1, amount: null }] }],
+        ['a boolean amount', { costLines: [{ lineId: 1, amount: true }] }],
+        ['an array amount', { costLines: [{ lineId: 1, amount: [] }] }],
+        ['a text amount', { costLines: [{ lineId: 1, amount: 'x' }] }],
+        ['a negative amount', { costLines: [{ lineId: 1, amount: -1 }] }],
+        ['a fractional amount', { costLines: [{ lineId: 1, amount: 1.5 }] }],
+        [
+          'an amount beyond the cap',
+          { costLines: [{ lineId: 1, amount: 1e13 }] },
+        ],
+        ['a text line id', { costLines: [{ lineId: 'x', amount: 1 }] }],
+        ['a stray field', { costLines: [{ lineId: 1, amount: 1, note: 'x' }] }],
+      ])('answers 400 to %s and stores nothing', async (_name, body) => {
+        const { id } = await withCostLine();
+
+        await patch(bulk(id), SALES_A, body).expect(400);
+
+        expect(fixture.costLines.rows[0].amount).toBe(100);
+      });
+
+      it('keeps prices out of an answer that carries cost lines only', async () => {
+        const { id, costId } = await withCostLine();
+        const sales = JSON.parse(SALES_A) as { permissions: string[] };
+        const blind = JSON.stringify({
+          ...sales,
+          userId: 11,
+          role: 'sales',
+          permissions: sales.permissions.filter(
+            (permission) => permission !== 'reference_price:read',
+          ),
+        });
+
+        const res = await patch(bulk(id), blind, {
+          costLines: [{ lineId: costId, amount: 7 }],
+        }).expect(200);
+
+        expectPriceFree(bodyOf(res));
+        expect(fixture.costLines.rows[0].amount).toBe(7);
+      });
+    });
+
     it('answers 400 to more than 1000 items on the bulk unit-cost route', async () => {
       const { id, lineId } = await submitted();
       const items = Array.from({ length: 1001 }, () => ({

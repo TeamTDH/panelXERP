@@ -371,6 +371,205 @@ describe('EstimatePricingService', () => {
         expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
       });
 
+      describe('with cost line amounts', () => {
+        /** The estimate of `submittedEstimate` with two cost lines on its panel. */
+        async function withCostLines(fixture: EstimateFixture) {
+          const made = await submittedEstimate(fixture);
+          await fixture.pricing.addCostLine(
+            made.estimate.id,
+            made.panelId,
+            { category: 'labor' as never, amount: 100 },
+            PRICER_SALES_A,
+          );
+          const view = await fixture.pricing.addCostLine(
+            made.estimate.id,
+            made.panelId,
+            { category: 'design' as never, amount: 200 },
+            PRICER_SALES_A,
+          );
+          const [first, second] = view.panels[0].costLines;
+          return { ...made, firstCostId: first.id, secondCostId: second.id };
+        }
+
+        it('saves unit costs and cost line amounts together, whatever the ids share', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          // The two tables count their ids apart, so the same number may name a line of each.
+          expect(made.firstCostId).toBe(made.pricedLineId);
+
+          const view = await fixture.pricing.setUnitCosts(
+            made.estimate.id,
+            {
+              items: [{ lineId: made.pricedLineId, unitCost: 2000 }],
+              costLines: [
+                { lineId: made.firstCostId, amount: 300 },
+                { lineId: made.secondCostId, amount: 0 },
+              ],
+            },
+            PRICER_SALES_A,
+          );
+
+          expect(fixture.bomLines.rows[0].unitCost).toBe(2000);
+          expect(fixture.costLines.rows.map((row) => row.amount)).toEqual([
+            300, 0,
+          ]);
+          expect(view.panels[0].costLines.map((line) => line.amount)).toEqual([
+            300, 0,
+          ]);
+        });
+
+        it('takes a body with cost lines only', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+
+          await fixture.pricing.setUnitCosts(
+            made.estimate.id,
+            { costLines: [{ lineId: made.secondCostId, amount: 999 }] },
+            PRICER_SALES_A,
+          );
+
+          expect(fixture.costLines.rows.map((row) => row.amount)).toEqual([
+            100, 999,
+          ]);
+          expect(fixture.bomLines.rows[0].unitCost).toBe(1000);
+        });
+
+        it('refuses a repeated cost line id, an empty body and null lists before taking any lock', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          const transaction = fixture.dataSource.transaction;
+          transaction.mockClear();
+
+          for (const dto of [
+            {
+              costLines: [
+                { lineId: made.firstCostId, amount: 1 },
+                { lineId: made.firstCostId, amount: 2 },
+              ],
+            },
+            {},
+            { items: [], costLines: [] },
+            { items: null, costLines: null },
+          ]) {
+            await expect(
+              fixture.pricing.setUnitCosts(
+                made.estimate.id,
+                dto as never,
+                PRICER_SALES_A,
+              ),
+            ).rejects.toBeInstanceOf(BadRequestException);
+          }
+          expect(transaction).not.toHaveBeenCalled();
+          expect(fixture.costLines.rows.map((row) => row.amount)).toEqual([
+            100, 200,
+          ]);
+        });
+
+        it('counts both lists against the cap', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          const items = Array.from({ length: 600 }, (_, index) => ({
+            lineId: index + 1,
+            unitCost: 1,
+          }));
+          const costLines = Array.from({ length: 401 }, (_, index) => ({
+            lineId: index + 1,
+            amount: 1,
+          }));
+
+          await expect(
+            fixture.pricing.setUnitCosts(
+              made.estimate.id,
+              { items, costLines },
+              PRICER_SALES_A,
+            ),
+          ).rejects.toBeInstanceOf(BadRequestException);
+        });
+
+        it('answers 404 naming a cost line of another estimate and stores nothing', async () => {
+          const fixture = buildEstimateFixture();
+          const first = await withCostLines(fixture);
+          const second = await withCostLines(fixture);
+
+          const attempt = fixture.pricing.setUnitCosts(
+            first.estimate.id,
+            {
+              costLines: [
+                { lineId: first.firstCostId, amount: 5 },
+                { lineId: second.secondCostId, amount: 6 },
+              ],
+            },
+            PRICER_SALES_A,
+          );
+
+          await expect(attempt).rejects.toBeInstanceOf(NotFoundException);
+          await expect(attempt).rejects.toThrow(String(second.secondCostId));
+          expect(fixture.costLines.rows.map((row) => row.amount)).toEqual([
+            100, 200, 100, 200,
+          ]);
+        });
+
+        it('answers 404 for a cost line of an older revision of the same estimate', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          await fixture.service.revise(made.estimate.id, ENGINEER_A);
+          await fixture.service.submit(made.estimate.id, ENGINEER_A);
+
+          await expect(
+            fixture.pricing.setUnitCosts(
+              made.estimate.id,
+              { costLines: [{ lineId: made.firstCostId, amount: 5 }] },
+              PRICER_SALES_A,
+            ),
+          ).rejects.toBeInstanceOf(NotFoundException);
+        });
+
+        it('rejects a total beyond the amount cap with 400 and stores nothing', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          fixture.panels.rows[0].quantity = 10_000;
+
+          await expect(
+            fixture.pricing.setUnitCosts(
+              made.estimate.id,
+              {
+                items: [{ lineId: made.freeLineId, unitCost: 7 }],
+                costLines: [{ lineId: made.firstCostId, amount: 1e12 }],
+              },
+              PRICER_SALES_A,
+            ),
+          ).rejects.toBeInstanceOf(BadRequestException);
+
+          expect(fixture.costLines.rows.map((row) => row.amount)).toEqual([
+            100, 200,
+          ]);
+          expect(fixture.bomLines.rows[1].unitCost).toBe(0);
+        });
+
+        it('answers 404 to another sales user and 409 once priced', async () => {
+          const fixture = buildEstimateFixture();
+          const made = await withCostLines(fixture);
+          const body = { costLines: [{ lineId: made.firstCostId, amount: 9 }] };
+
+          await expect(
+            fixture.pricing.setUnitCosts(
+              made.estimate.id,
+              body,
+              PRICER_SALES_B,
+            ),
+          ).rejects.toBeInstanceOf(NotFoundException);
+          fixture.requests.rows[0].status = RequestStatus.QUOTED;
+          await expect(
+            fixture.pricing.setUnitCosts(
+              made.estimate.id,
+              body,
+              PRICER_SALES_A,
+            ),
+          ).rejects.toBeInstanceOf(ConflictException);
+          expect(fixture.costLines.rows[0].amount).toBe(100);
+        });
+      });
+
       it('answers 404 to another sales user and 409 once the revision is not priceable', async () => {
         const fixture = buildEstimateFixture();
         const { estimate, pricedLineId } = await submittedEstimate(fixture);
