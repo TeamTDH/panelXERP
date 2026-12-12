@@ -60,7 +60,8 @@ interface QuotationPricingEditorProps {
   /** False for a version that is not a draft, or a reader without edit rights. */
   editable: boolean;
   saving: boolean;
-  onSave: (dto: UpdateQuotationPricingDto) => void;
+  /** `onError` must be called when the Save is refused: what it sent is then still a draft. */
+  onSave: (dto: UpdateQuotationPricingDto, onError: () => void) => void;
   /** Told whether the typed figures differ from the stored ones. */
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -208,15 +209,22 @@ export function QuotationPricingEditor({
 
   const save = () => {
     sentRef.current = { ...marginDrafts };
-    onSave({
-      lines: version.lines.map((line) => ({
-        lineId: line.id,
-        marginPercent: parseMargin(margins[line.id] ?? "") ?? 0,
-      })),
-      discountType,
-      discountValue: parsedDiscount ?? 0,
-      vatRate: Number(vatRate),
-    });
+    onSave(
+      {
+        lines: version.lines.map((line) => ({
+          lineId: line.id,
+          marginPercent: parseMargin(margins[line.id] ?? "") ?? 0,
+        })),
+        discountType,
+        discountValue: parsedDiscount ?? 0,
+        vatRate: Number(vatRate),
+      },
+      // A refusal can come back before `saving` was ever rendered, so the effect above cannot
+      // be relied on to forget what was sent.
+      () => {
+        sentRef.current = {};
+      },
+    );
   };
 
   const figures = editable

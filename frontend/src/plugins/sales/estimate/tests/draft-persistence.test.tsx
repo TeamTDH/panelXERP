@@ -1,7 +1,16 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NotificationProvider } from "@/kernel/core/contexts/NotificationContext";
+import viCommon from "@/kernel/langs/vi/common.json";
+import viEstimate from "@/kernel/langs/vi/estimate.json";
+import viModal from "@/kernel/langs/vi/modal.json";
+import viStatus from "@/kernel/langs/vi/status.json";
+
 import { useDraftPersistence } from "@plugins/sales/estimate/hooks/useDraftPersistence";
+import { useEstimateEditor } from "@plugins/sales/estimate/hooks/useEstimateEditor";
 import {
   disableDraftWrites,
   draftStorageKey,
@@ -233,5 +242,44 @@ describe("useDraftPersistence", () => {
     expect(
       window.localStorage.getItem(draftStorageKey(parts) as string),
     ).toBeNull();
+  });
+});
+
+describe("the stored draft after a save", () => {
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider
+        locale="vi"
+        messages={{
+          common: viCommon,
+          estimate: viEstimate,
+          modal: viModal,
+          status: viStatus,
+        }}
+      >
+        <NotificationProvider>{children}</NotificationProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+
+  it("keeps what was typed while the save was in flight", () => {
+    const { result } = renderHook(
+      () => useEstimateEditor(7, 2, { ...base, canEdit: true }),
+      { wrapper },
+    );
+    const quantity = { kind: "bom", id: 1, field: "quantity" } as const;
+    act(() => result.current.setDraft(quantity, "3"));
+    const sent = result.current.drafts;
+
+    // In flight: the sent cell changes and a line is added.
+    act(() => result.current.setDraft(quantity, "4"));
+    act(() => result.current.setDrafts({ "new:-9:panelId": "1" }));
+    act(() => result.current.resetDrafts(sent));
+    act(() => void vi.advanceTimersByTime(2000));
+
+    expect(stored()?.drafts).toEqual({
+      "bom:1:quantity": "4",
+      "new:-9:panelId": "1",
+    });
   });
 });

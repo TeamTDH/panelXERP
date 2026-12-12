@@ -167,6 +167,26 @@ describe("useDraftHistory", () => {
     expect(result.current.dirty).toBe(false);
   });
 
+  it("reset drops a sent new line that was undone while the save was in flight", () => {
+    const { result } = renderHook(() => useDraftHistory());
+    act(() =>
+      result.current.setMany({
+        "new:-1:panelId": "1",
+        "new:-1:itemId": "5",
+        "new:-1:quantity": "2",
+      }),
+    );
+    const sent = result.current.drafts;
+    act(() => result.current.undo());
+
+    act(() => result.current.reset(sent));
+
+    // The server has the line: redo bringing it back would create it a second time.
+    act(() => result.current.redo());
+    expect(result.current.drafts).toEqual({});
+    expect(result.current.canRedo).toBe(false);
+  });
+
   it("reset clears everything when nothing changed after the send", () => {
     const { result } = renderHook(() => useDraftHistory());
     act(() => result.current.set("bom:1:quantity", "2"));

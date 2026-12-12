@@ -168,6 +168,21 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("a reader without the price permission", () => {
+  it("sees no price and copies none", () => {
+    granted.value = new Set();
+    const { container } = renderGrid();
+
+    expect(screen.queryByLabelText("Đơn giá VT-1")).toBeNull();
+    expect(screen.queryByText(viEstimate.bom.unitCost)).toBeNull();
+    const setData = vi.fn();
+    fireEvent.copy(container.querySelector("table") as HTMLElement, {
+      clipboardData: { setData },
+    });
+    expect(setData).not.toHaveBeenCalled();
+  });
+});
+
 describe("the unit cost column of the pricing grid", () => {
   it("pastes a column of costs into saved rows as one undo step", () => {
     renderGrid();

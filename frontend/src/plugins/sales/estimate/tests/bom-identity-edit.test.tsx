@@ -31,10 +31,14 @@ import type {
 } from "@plugins/sales/estimate/types";
 
 const fetchPage = vi.hoisted(() => vi.fn());
-// Only the search is replaced: the item picker of the grid needs the rest of the gateway.
+const resolveCode = vi.hoisted(() => vi.fn());
+const fetchItem = vi.hoisted(() => vi.fn());
+// Only the search and the lookup are replaced: the item picker of the grid needs the rest of the gateway.
 vi.mock("@plugins/catalog/_shared/gateways/item-gateway", async (original) => ({
   ...(await original<object>()),
   fetchItemPickerPage: fetchPage,
+  resolveItemPickerCode: resolveCode,
+  fetchItemPickerItem: fetchItem,
 }));
 
 vi.mock("@/kernel/core/api/api", () => ({
@@ -189,6 +193,17 @@ const revision = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveCode.mockImplementation((code: string) => {
+    const hit = CATALOG.find(
+      (entry) => entry.code.toUpperCase() === code.toUpperCase(),
+    );
+    return hit
+      ? Promise.resolve(hit)
+      : Promise.reject({ isAxiosError: true, response: { status: 404 } });
+  });
+  fetchItem.mockImplementation((id: number) =>
+    Promise.resolve(CATALOG.find((entry) => entry.id === id)),
+  );
   fetchPage.mockImplementation(({ search }: { search?: string }) =>
     Promise.resolve({
       data: CATALOG.filter((entry) =>
@@ -256,7 +271,7 @@ describe("the Code cell of a saved line", () => {
 
   it("sets the lookup flag while the code is looked up and clears it after", async () => {
     let answer: (value: unknown) => void = () => undefined;
-    fetchPage.mockImplementation(
+    resolveCode.mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
     );
     renderGrid();
@@ -266,7 +281,7 @@ describe("the Code cell of a saved line", () => {
     fireEvent.blur(input);
     await waitFor(() => expect(drafts()["bom:1:lookup"]).toBe("1"));
 
-    await act(async () => answer({ data: [CATALOG[0]] }));
+    await act(async () => answer(CATALOG[0]));
 
     await waitFor(() => expect(drafts()["bom:1:itemId"]).toBe("501"));
     expect(drafts()).not.toHaveProperty("bom:1:lookup");
@@ -274,7 +289,7 @@ describe("the Code cell of a saved line", () => {
 
   it("drops the answer of a lookup that the reader typed over", async () => {
     let answer: (value: unknown) => void = () => undefined;
-    fetchPage.mockImplementation(
+    resolveCode.mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
     );
     renderGrid();
@@ -285,7 +300,7 @@ describe("the Code cell of a saved line", () => {
     await waitFor(() => expect(drafts()["bom:1:lookup"]).toBe("1"));
     // Back in the cell before the answer comes: the old answer must not relink the line.
     type(input, "ABB-1x");
-    await act(async () => answer({ data: [CATALOG[0]] }));
+    await act(async () => answer(CATALOG[0]));
 
     expect(drafts()).toEqual({ "bom:1:itemCode": "ABB-1x" });
   });
@@ -328,6 +343,8 @@ describe("the Code cell of a saved line", () => {
     fetchPage.mockImplementation(() =>
       Promise.resolve({ data: [catalogItem(101, "VT-1")] }),
     );
+    resolveCode.mockResolvedValue(catalogItem(101, "VT-1"));
+    fetchItem.mockResolvedValue(catalogItem(101, "VT-1"));
     renderGrid();
     const input = codeInput("VT-1");
 

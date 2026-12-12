@@ -186,7 +186,7 @@
       "placeholder": "Type a code to add a line...",
       "unknown": "Codes not in the catalog: {codes}.",
       "overLimit": "Skipped {count} codes: a paste takes at most 200.",
-      "lookupFailed": "Some codes could not be looked up, try again."
+      "lookupFailed": "These codes could not be looked up, try again: {codes}."
     }
   },
   "review": {

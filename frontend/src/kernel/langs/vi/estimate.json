@@ -186,7 +186,7 @@
       "placeholder": "Gõ mã để thêm dòng...",
       "unknown": "Mã không có trong danh mục: {codes}.",
       "overLimit": "Đã bỏ {count} mã vì vượt giới hạn 200 mã mỗi lần dán.",
-      "lookupFailed": "Không tra được một số mã, hãy thử lại."
+      "lookupFailed": "Không tra được các mã sau, hãy thử lại: {codes}."
     }
   },
   "review": {
