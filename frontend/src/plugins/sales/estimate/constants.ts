@@ -67,6 +67,8 @@ export const estimateApiRoutes = {
   verifyBomLine: (id: number | string, lineId: number | string) =>
     `/sales/estimates/${id}/bom-lines/${lineId}/verify`,
   verifyAll: (id: number | string) => `/sales/estimates/${id}/verify`,
+  reviewBomLine: (id: number | string, lineId: number | string) =>
+    `/sales/estimates/${id}/bom-lines/${lineId}/review`,
   price: (id: number | string) => `/sales/estimates/${id}/price`,
   costLines: (id: number | string, panelId: number | string) =>
     `/sales/estimates/${id}/panels/${panelId}/cost-lines`,

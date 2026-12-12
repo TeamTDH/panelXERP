@@ -21,6 +21,7 @@ import {
 import { EstimateController } from '@plugins/sales/estimate/estimate.controller';
 import { EstimateEditService } from '@plugins/sales/estimate/services/estimate-edit.service';
 import { EstimatePricingService } from '@plugins/sales/estimate/services/estimate-pricing.service';
+import { EstimateReviewService } from '@plugins/sales/estimate/services/estimate-review.service';
 import { EstimateVerifyService } from '@plugins/sales/estimate/services/estimate-verify.service';
 import { EstimateService } from '@plugins/sales/estimate/services/estimate.service';
 import { RequestStatus } from '@plugins/sales/request/enums/request-status.enum';
@@ -125,6 +126,7 @@ describe('EstimateController', () => {
         { provide: EstimateEditService, useValue: fixture.editor },
         { provide: EstimatePricingService, useValue: fixture.pricing },
         { provide: EstimateVerifyService, useValue: fixture.verify },
+        { provide: EstimateReviewService, useValue: fixture.review },
         { provide: APP_GUARD, useClass: HeaderAuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
       ],
@@ -201,6 +203,7 @@ describe('EstimateController', () => {
       ['deleteBomLine', 'estimate:update'],
       ['verifyBomLine', 'estimate:update'],
       ['verifyAll', 'estimate:update'],
+      ['setLineReview', 'estimate:update'],
       ['setUnitCost', 'estimate:price'],
       ['completePricing', 'estimate:price'],
       ['addCostLine', 'estimate:price'],

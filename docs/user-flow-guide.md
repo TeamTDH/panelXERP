@@ -147,6 +147,7 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
    - **Đổi mã vật tư** ở dòng đã lưu: gõ mã rồi chọn từ gợi ý (hoặc gõ đúng mã). Tên, hãng, ĐVT và giá vốn lấy theo vật tư mới (giá tham chiếu). Mã không có trong danh mục thì ô báo đỏ và chặn Lưu. Dòng AI đổi mã được coi là đã xác nhận.
    - **Tên / Hãng / ĐVT** chỉ sửa tay được ở dòng tự do (không gắn vật tư danh mục); tên và ĐVT không được để trống.
    - Dòng do AI tạo có nhãn **AI**, độ tin cậy và ghi chú; dòng chưa xác nhận được tô nổi bật. Bấm **"Xác nhận dòng này"** cho từng dòng, hoặc **"Xác nhận tất cả"** cho mọi dòng AI.
+   - **Đã rà**: kỹ sư được giao, trưởng phòng kỹ thuật hoặc giám đốc tick cột **"Đã rà"** ở lưới từng tủ; mọi người xem thấy ai rà và ngày rà. Khác "Xác nhận dòng" của AI: áp dụng cho mọi dòng. Tick được trên bản mới nhất, cả bản Nháp lẫn đã gửi, khi yêu cầu còn **Đang dự toán** hoặc **Đã dự toán**. Đổi mã, tên, hãng, đơn vị hoặc số lượng của dòng thì dấu tự mất; đơn giá, ghi chú, màu ô và số lượng tủ thì không. "Lập bản mới" giữ nguyên dấu. Dấu không chặn "Gửi dự toán".
 4. Kiểm tra mục "Tổng hợp", rồi bấm **"Gửi dự toán"**. Mỗi tủ cần có ít nhất một vật tư.
    - Bản vừa gửi bị khoá số lượng, không sửa được nữa. Yêu cầu chuyển **Đã dự toán**, sales nhận thông báo. Bản dự toán hiện chip **"Chờ điền giá"**.
    - Còn dòng AI chưa xác nhận thì hiện "Còn N dòng AI chưa được xác nhận." kèm nút **"Vẫn gửi"**. Đây chỉ là cảnh báo, không chặn việc gửi.
@@ -452,7 +453,7 @@ Dùng kịch bản này để demo hoặc kiểm thử một vòng đầy đủ.
   - Kết quả AI luôn cần kỹ sư kiểm tra.
   - Chưa kiểm trên giao diện thật: tải lại trang giữa lúc đang chạy; sửa dự toán khi đang có lượt chạy lại.
   - Môi trường dev (LocalStack) không giữ dữ liệu khi tạo lại container: file đã tải lên sẽ mất, AI bỏ qua file đó và ghi chú.
-- **Dự toán (nháp và tab):** nháp nằm trong một trình duyệt nên không theo bạn sang máy khác; hoàn tác không giữ qua tải lại hay đổi tab; "Đóng bỏ nháp" chỉ xoá nháp của bản mới nhất (nháp bản cũ tự hết hạn sau 14 ngày); "đánh dấu ô đã xem" chưa làm. Chưa kiểm trên giao diện thật: nháp lỗi thời, lọc giá theo quyền, hết phiên.
+- **Dự toán (nháp và tab):** nháp nằm trong một trình duyệt nên không theo bạn sang máy khác; hoàn tác không giữ qua tải lại hay đổi tab; "Đóng bỏ nháp" chỉ xoá nháp của bản mới nhất (nháp bản cũ tự hết hạn sau 14 ngày); dấu "Đã rà" theo dòng (không theo ô), chưa có "rà tất cả", bộ đếm hay lọc dòng chưa rà, và chưa hiện ở bảng Gộp. Chưa kiểm trên giao diện thật: nháp lỗi thời, lọc giá theo quyền, hết phiên.
 - **P4 – QC và giao hàng:** chưa in PDF phiếu giao hay báo cáo QC, chưa có chữ ký điện tử của khách, chưa trừ kho thành phẩm, chưa có chi phí giao hàng; không xoá được ảnh hay tệp đã tải, không huỷ được lắp đặt và biên bản nghiệm thu, không sửa được lượt QC đã ghi; không sửa được địa chỉ của phiếu giao và của lắp đặt sau khi lập.
 - **P5 – Kế toán** và **P6 – Báo cáo/KPI**; hoá đơn điện tử.
 - Duyệt đề nghị mua; nhiều kho / chuyển kho; lô và serial; gửi PO qua email.

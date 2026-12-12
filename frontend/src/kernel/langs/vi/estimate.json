@@ -192,6 +192,8 @@
   "review": {
     "ai": "AI",
     "confidence": "Độ tin cậy của AI",
+    "checked": "Đã rà",
+    "checkedLine": "Đã rà dòng {code}",
     "verified": "Đã xác nhận",
     "verify": "Xác nhận dòng này",
     "verifyLine": "Xác nhận dòng {code}",

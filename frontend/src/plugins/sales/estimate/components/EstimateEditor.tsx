@@ -47,6 +47,8 @@ interface EstimateEditorProps {
   editable: boolean;
   /** True while sales prices the submitted revision: unit costs and cost lines are live. */
   pricing: boolean;
+  /** The reader may tick lines of this revision as reviewed. */
+  canReview?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export function EstimateEditor({
   editor,
   editable,
   pricing,
+  canReview = false,
 }: EstimateEditorProps) {
   const t = useTranslations("estimate");
   const tCommon = useTranslations("common");
@@ -294,6 +297,7 @@ export function EstimateEditor({
                     editor={editor}
                     editable={editable}
                     pricing={pricing}
+                    reviewBase={canReview ? revision.updatedAt : undefined}
                     filters={filtersByPanel[panel.id] ?? NO_FILTERS}
                     onFiltersChange={(next) =>
                       setFiltersByPanel((current) => ({

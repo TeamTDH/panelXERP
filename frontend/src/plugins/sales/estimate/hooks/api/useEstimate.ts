@@ -30,6 +30,7 @@ import {
   reviseEstimate,
   saveBomLines,
   saveUnitCosts,
+  reviewBomLine,
   saveCellColors,
   submitEstimate,
   updateBomLine,
@@ -54,6 +55,7 @@ import type {
   EstimateDetail,
   EstimateListParams,
   EstimateRevision,
+  LineReviewDto,
   UpdateBomLineDto,
   UpdateCostLineDto,
   UpdatePanelDto,
@@ -281,6 +283,19 @@ export function useEstimateEdits(estimateId: number, revisionKey?: number) {
     verifyBomLine: useMutationFeedback({
       mutationFn: (lineId: number) => verifyBomLine(estimateId, lineId),
       ...options,
+    }),
+    reviewBomLine: useMutationFeedback({
+      mutationFn: (input: { lineId: number; data: LineReviewDto }) =>
+        reviewBomLine(estimateId, input.lineId, input.data),
+      ...options,
+      // Someone else saved meanwhile: reload, or every next tick would be refused too.
+      onError: (error: unknown) => {
+        if (isAxiosError(error) && error.response?.status === 409) {
+          qc.invalidateQueries({
+            queryKey: estimateQueryKeys.detail(estimateId, revisionKey),
+          });
+        }
+      },
     }),
     verifyAll: useMutationFeedback({
       mutationFn: () => verifyAllBomLines(estimateId),

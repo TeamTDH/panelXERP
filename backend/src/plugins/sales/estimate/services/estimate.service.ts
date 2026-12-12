@@ -579,6 +579,9 @@ export class EstimateService implements OnModuleInit {
             aiNote: line.aiNote ?? null,
             isVerified: line.isVerified,
             cellColors: { ...(line.cellColors ?? {}) },
+            reviewedBy: line.reviewedBy ?? null,
+            reviewedByName: line.reviewedByName ?? null,
+            reviewedAt: line.reviewedAt ?? null,
           }),
         );
       }
