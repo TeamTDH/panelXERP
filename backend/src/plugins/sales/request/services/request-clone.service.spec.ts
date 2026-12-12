@@ -10,6 +10,7 @@ import { Contact } from '@plugins/crm/contact/entities/contact.entity';
 import { Customer } from '@plugins/crm/customer/entities/customer.entity';
 import { Project } from '@plugins/crm/project/entities/project.entity';
 import { yearlyDocumentCode } from '@plugins/sales/_shared/utils/sales-document-code.util';
+import { EstimateRevision } from '@plugins/sales/estimate/entities/estimate-revision.entity';
 import { Estimate } from '@plugins/sales/estimate/entities/estimate.entity';
 import {
   describeWithDatabase,
@@ -301,5 +302,37 @@ describeWithDatabase('RequestCloneService against Postgres', () => {
 
     const copy = await storedTree((await outcome).id);
     expect(copy.estimates[0].code).not.toBe(taken);
+  });
+
+  it('copies an estimate created while it waits for the source request', async () => {
+    const requestId = await db.requestAt('assigned');
+    const runner = db.dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    // As creating an estimate does: the request is locked, then the estimate is written.
+    await runner.query(
+      `SELECT id FROM sales_requests WHERE id = $1 FOR UPDATE`,
+      [requestId],
+    );
+    const code = await yearlyDocumentCode({
+      manager: runner.manager,
+      table: 'sales_estimates',
+      prefix: 'DT',
+      now: new Date(),
+    });
+    const { identifiers } = await runner.manager
+      .getRepository(Estimate)
+      .insert({ code, requestId });
+    await runner.manager
+      .getRepository(EstimateRevision)
+      .insert({ estimateId: identifiers[0].id as number, revision: 1 });
+
+    const outcome = clone(requestId);
+    await sleep(600);
+    await runner.commitTransaction();
+    await runner.release();
+
+    const copy = await storedTree((await outcome).id);
+    expect(copy.estimates).toHaveLength(1);
   });
 });

@@ -90,8 +90,10 @@ export class RequestCloneService {
           ownerId === null ? null : { salesOwnerId: ownerId },
           'Customer',
         );
-        const sourceEstimate = await manager.getRepository(Estimate).findOne({
-          where: { requestId: sourceId, isDeleted: false },
+        const estimates = manager.getRepository(Estimate);
+        const estimateOfSource = { requestId: sourceId, isDeleted: false };
+        const lockedEstimate = await estimates.findOne({
+          where: estimateOfSource,
           lock: { mode: 'pessimistic_read' },
         });
         const source = this.dataScope.assertVisible(
@@ -102,6 +104,11 @@ export class RequestCloneService {
           }),
           'Request',
         );
+        // The first estimate may have been created while the request lock was awaited. Read it
+        // unlocked: locking it now reverses the lock order, and writers need the request anyway.
+        const sourceEstimate =
+          lockedEstimate ??
+          (await estimates.findOne({ where: estimateOfSource }));
 
         const repo = manager.getRepository(SalesRequest);
         const request = await repo.save(
