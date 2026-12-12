@@ -211,7 +211,9 @@ export function QuotationDetailPage() {
         version={version}
         editable={editable}
         saving={save.isPending}
-        onSave={(dto) => save.mutate(dto, { onSuccess: refreshPreview })}
+        onSave={(dto, onError) =>
+          save.mutate(dto, { onSuccess: refreshPreview, onError })
+        }
         onDirtyChange={setUnsavedPricing}
       />
 

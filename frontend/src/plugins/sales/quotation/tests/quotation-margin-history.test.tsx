@@ -18,6 +18,7 @@ import viQuotation from "@/kernel/langs/vi/quotation.json";
 import viStatus from "@/kernel/langs/vi/status.json";
 
 import { QuotationDetailPage } from "@plugins/sales/quotation/components/QuotationDetailPage";
+import { QuotationPricingEditor } from "@plugins/sales/quotation/components/QuotationPricingEditor";
 import { QuotationPermission } from "@plugins/sales/quotation/permissions/quotation-permission.keys";
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -359,8 +360,11 @@ describe("the margin draft of a draft quotation", () => {
       expect(apiGet.mock.calls.length).toBeGreaterThan(reads),
     );
 
+    // The read is on screen once panel 2 shows it; only then is panel 1 worth judging.
+    await waitFor(() =>
+      expect(marginValue("Biên lợi nhuận của tủ DB-02")).toBe("3"),
+    );
     expect(marginValue()).toBe("12,5");
-    expect(marginValue("Biên lợi nhuận của tủ DB-02")).toBe("3");
   });
 
   it("does nothing on Ctrl+Z while a Save is in flight", async () => {
@@ -397,5 +401,46 @@ describe("the margin history of a version that is not a draft", () => {
 
     expect(screen.queryByRole("button", { name: "Hoàn tác" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Làm lại" })).toBeNull();
+  });
+});
+
+describe("a margin Save that fails before the editor ever shows it in flight", () => {
+  it("keeps the typed margin through a later read", () => {
+    type Version = React.ComponentProps<
+      typeof QuotationPricingEditor
+    >["version"];
+    const version = detail().current as unknown as Version;
+    const editor = (shown: Version) => (
+      <NextIntlClientProvider
+        locale="vi"
+        messages={{
+          common: viCommon,
+          estimate: viEstimate,
+          quotation: viQuotation,
+        }}
+      >
+        <QuotationPricingEditor
+          version={shown}
+          editable
+          saving={false}
+          onSave={(_dto, onError) => onError()}
+        />
+      </NextIntlClientProvider>
+    );
+    const view = render(editor(version));
+    type(MSB, "12.5");
+    fireEvent.click(saveButton());
+
+    // Someone else priced panel 2: the stored margins change, the typed one must stay.
+    view.rerender(
+      editor({
+        ...version,
+        lines: version.lines.map((line) =>
+          line.id === 2 ? { ...line, marginPercent: 3 } : line,
+        ),
+      }),
+    );
+
+    expect(marginValue()).toBe("12,5");
   });
 });
