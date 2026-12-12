@@ -129,6 +129,13 @@ Hai đường tắt khi có nháp dự toán do AI tạo:
 - **"Đánh dấu thất bại"** (cần lý do): khi Đã dự toán hoặc Đã báo giá.
 - Huỷ yêu cầu hoặc đánh dấu thất bại sẽ huỷ luôn báo giá đang mở. Riêng khi báo giá đã "Khách đã xác nhận" thì không đóng yêu cầu được nữa.
 
+**Nhân bản hồ sơ cho khách khác** (người có quyền tạo yêu cầu): trong chi tiết yêu cầu bấm **"Nhân bản"**, chọn khách hàng, sửa tiêu đề nếu cần rồi bấm **"Tạo bản sao"**.
+
+- Kết quả: yêu cầu mới ở trạng thái **Nháp**, chưa phân công, thuộc sales phụ trách của khách được chọn.
+- Được chép: yêu cầu kỹ thuật (nếu trống thì ghi "Nhân bản từ <mã yêu cầu nguồn>") và bản dự toán mới nhất (kể cả bản nháp) gồm tủ, vật tư, số lượng, dòng chi phí, thành bản #1 **Nháp**.
+- Đơn giá vật tư lấy theo **Giá tham khảo hiện tại** của danh mục; bằng 0 nếu là dòng tự do, vật tư đã xoá hoặc đã đổi đơn vị tính. Sales điền nốt ở bước định giá.
+- Không chép: biên lợi nhuận, báo giá, dự án, người liên hệ, hạn báo giá, ngày cần hàng, tài liệu đính kèm, màu ô và dấu "Đã rà".
+
 ### 3.3 Dự toán (Kỹ sư nhập số lượng → Sales điền giá)
 
 Chỉ kỹ sư được giao, Trưởng kỹ thuật và Giám đốc được soạn dự toán. Admin chỉ xem được. Phòng kỹ thuật **không thấy giá**: không có đơn giá, chi phí hay tổng tiền trên màn hình dự toán. Giá do Sales điền ở bước 6.
@@ -184,6 +191,8 @@ Dự toán cũng có thể do AI lập nháp từ yêu cầu (mục 3.2, bước
 7. Khi khách đồng ý, bấm **"Khách đã xác nhận"**. Bước này chưa tạo đơn hàng; nó chỉ mở nút chuyển thành đơn ở bước 3.5.
 
 Muốn sửa một báo giá đã gửi duyệt, đã duyệt hay bị từ chối thì bấm **"Tạo phiên bản mới"**. Bản cũ chuyển **Đã đóng**, bản mới là **Nháp** và phải đi lại vòng duyệt. **"Hủy báo giá"** (cần lý do) đưa yêu cầu về **Thất bại**.
+
+**Mã bản sửa:** phiên bản đầu giữ nguyên số báo giá (`…/BG`); phiên bản 2 hiện `…/BG-R1`, phiên bản 3 hiện `…/BG-R2`, trên màn hình, file Excel/PDF, tên file, lịch sử và thông báo mới. Ô tìm kiếm nhận cả mã có đuôi `-R` và trả về báo giá đó. Lịch sử và thông báo đã ghi trước đây giữ nguyên.
 
 ### 3.5 Đơn hàng (Sales)
 
