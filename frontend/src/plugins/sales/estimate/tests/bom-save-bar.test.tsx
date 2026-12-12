@@ -415,6 +415,8 @@ describe("toBulkPayload", () => {
         "new:-1:panelId": "2",
         "new:-1:itemId": "501",
         "new:-1:quantity": "4",
+        // The preview price of a new line is never sent: the server prices it.
+        "new:-1:unitCost": "2500",
         "new:-2:panelId": "2",
         "new:-2:itemName": "Cap",
         "new:-2:itemUnit": "m",

@@ -166,10 +166,19 @@ export function useDraftHistory() {
    * key that changed) stays, so the next save carries it; all-or-nothing would leave the sent
    * keys behind and make the next save create the same lines again. `owns` limits the clearing
    * to the keys that save carried.
+   *
+   * A new line that was sent now exists on the server, so all of it leaves the whole trail,
+   * even when it was undone meanwhile: redo would otherwise create it a second time.
    */
   const reset = useCallback(
     (sent: Drafts, owns: (key: string) => boolean = () => true) => {
+      const created = Object.keys(sent).flatMap((key) => {
+        const match = /^new:(-\d+):panelId$/.exec(key);
+        return match && owns(key) ? [`new:${match[1]}:`] : [];
+      });
       setHistory((current) => {
+        // A save that carried nothing clears nothing (a later read on the quotation screen).
+        if (!Object.keys(sent).some(owns)) return current;
         const saved = new Set(
           Object.keys(sent).filter(
             (key) =>
@@ -178,30 +187,22 @@ export function useDraftHistory() {
               current.present[key] === sent[key],
           ),
         );
-        // A line the save created: whatever is left of its `new:<id>:*` keys has nowhere to go.
-        for (const key of [...saved]) {
-          const created = /^new:(-\d+):panelId$/.exec(key);
-          if (!created) continue;
-          for (const other of Object.keys(current.present)) {
-            if (other.startsWith(`new:${created[1]}:`)) saved.add(other);
-          }
-        }
-        if (saved.size === 0) return current;
-        const rest = without(current.present, saved);
-        if (Object.keys(rest).length === 0) return EMPTY;
+        const strip = (state: Drafts): Drafts =>
+          Object.fromEntries(
+            Object.entries(state).filter(
+              ([key]) =>
+                !saved.has(key) &&
+                !created.some((prefix) => key.startsWith(prefix)),
+            ),
+          );
+        // Always a new object, so the draft storage (cleared by the Save) is written again.
+        const rest = strip(current.present);
+        if (saved.size > 0 && Object.keys(rest).length === 0) return EMPTY;
         // Undo must not walk back to a state that still holds what was saved.
         return {
-          past: compact(
-            current.past.map((state) => without(state, saved)),
-            rest,
-            false,
-          ),
+          past: compact(current.past.map(strip), rest, false),
           present: rest,
-          future: compact(
-            current.future.map((state) => without(state, saved)),
-            rest,
-            true,
-          ),
+          future: compact(current.future.map(strip), rest, true),
         };
       });
     },

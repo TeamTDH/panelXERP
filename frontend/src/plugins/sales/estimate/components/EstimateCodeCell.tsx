@@ -1,9 +1,14 @@
 "use client";
 
+import { isAxiosError } from "axios";
 import { useTranslations } from "next-intl";
 import React, { useEffect, useId, useRef, useState } from "react";
 
-import { fetchItemPickerPage } from "@plugins/catalog/_shared/gateways/item-gateway";
+import {
+  fetchItemPickerItem,
+  fetchItemPickerPage,
+  resolveItemPickerCode,
+} from "@plugins/catalog/_shared/gateways/item-gateway";
 import { parseTsv } from "@plugins/sales/estimate/utils/grid-clipboard";
 
 import type { Item } from "@plugins/catalog/item/types";
@@ -13,6 +18,7 @@ const SUGGEST_DELAY_MS = 250;
 /** Same cap as a pasted block of quantities: more codes than this are reported, not looked up. */
 export const CODE_PASTE_MAX = 200;
 const LOOKUP_PARALLEL = 5;
+const MAX_LOOKUP_LENGTH = 255;
 
 interface EstimateCodeCellProps {
   panelId: number;
@@ -28,6 +34,10 @@ interface EstimateCodeCellProps {
   disabled?: boolean;
 }
 
+// Temporary line ids count down from the load time and are never reused: not by a line added
+// while another is being saved, nor against a stored draft that is still waiting to be restored.
+let lastNewLineId = -Date.now();
+
 /** The entries of new draft lines for `items`, with temporary ids below every existing one. */
 function newLineEntries(
   panelId: number,
@@ -38,7 +48,7 @@ function newLineEntries(
     const match = /^new:(-\d+):/.exec(key);
     return match ? [Number(match[1])] : [];
   });
-  let id = Math.min(0, ...used);
+  let id = Math.min(lastNewLineId, ...used);
   const entries: Record<string, string> = {};
   for (const item of items) {
     id -= 1;
@@ -49,15 +59,29 @@ function newLineEntries(
     entries[`new:${id}:itemBrand`] = item.brand ?? "";
     entries[`new:${id}:itemUnit`] = item.unit;
     entries[`new:${id}:quantity`] = "1";
+    // A preview, never sent: the server prices the line on Save. A reader who may not see
+    // prices gets no `referencePrice` at all, so no key is written for them.
+    if (item.referencePrice !== undefined) {
+      entries[`new:${id}:unitCost`] = String(item.referencePrice ?? 0);
+    }
   }
+  lastNewLineId = id;
   return entries;
 }
 
-/** The catalog item whose code is exactly `code` (case aside), or `null`. shortcut: reads the first 50 hits of the search, so an exact code ranked beyond them reads as unknown; page on if the catalog grows that dense. */
+/** The catalog item whose code is exactly `code` (case aside), or `null`. */
 export async function findByCode(code: string): Promise<Item | null> {
-  const page = await fetchItemPickerPage({ page: 1, limit: 50, search: code });
-  const wanted = code.toUpperCase();
-  return page.data.find((item) => item.code.toUpperCase() === wanted) ?? null;
+  // The server refuses a longer value, and no item has a code that long.
+  if (code.length > MAX_LOOKUP_LENGTH) return null;
+  try {
+    const hit = await resolveItemPickerCode(code);
+    // The route also matches a barcode: only a code counts here.
+    if (hit.code.toUpperCase() !== code.toUpperCase()) return null;
+    return await fetchItemPickerItem(hit.id);
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return null;
+    throw error;
+  }
 }
 
 /**
@@ -115,7 +139,7 @@ export function EstimateCodeCell({
   const [report, setReport] = useState<{
     unknown: string[];
     skipped: number;
-    failed: boolean;
+    failed: string[];
   } | null>(null);
   const { suggestions, active, setActive, clear } = useItemSuggestions(text);
 
@@ -152,7 +176,6 @@ export function EstimateCodeCell({
 
     const codes = column.slice(0, CODE_PASTE_MAX);
     const found: Array<Item | null | undefined> = new Array(codes.length);
-    let failed = false;
     let next = 0;
     // A few lookups at a time: a 200-code paste must not open 200 requests at once.
     const worker = async () => {
@@ -161,7 +184,7 @@ export function EstimateCodeCell({
         try {
           found[index] = await findByCode(codes[index]);
         } catch {
-          failed = true;
+          // Left `undefined`: reported below as not looked up.
         }
       }
     };
@@ -176,12 +199,12 @@ export function EstimateCodeCell({
     setReport({
       unknown: codes.filter((_, index) => found[index] === null),
       skipped: column.length - codes.length,
-      failed,
+      failed: codes.filter((_, index) => found[index] === undefined),
     });
   };
 
   const invalid =
-    report !== null && (report.unknown.length > 0 || report.failed);
+    report !== null && (report.unknown.length > 0 || report.failed.length > 0);
 
   return (
     <div className="relative max-w-xs">
@@ -241,7 +264,9 @@ export function EstimateCodeCell({
             report.skipped > 0
               ? t("overLimit", { count: report.skipped })
               : null,
-            report.failed ? t("lookupFailed") : null,
+            report.failed.length > 0
+              ? t("lookupFailed", { codes: report.failed.join(", ") })
+              : null,
           ]
             .filter(Boolean)
             .join(" ")}
