@@ -34,6 +34,7 @@ import {
 } from '@plugins/sales/request/request-fixture.helper-spec';
 import { RequestController } from '@plugins/sales/request/request.controller';
 import { RequestAttachmentService } from '@plugins/sales/request/services/request-attachment.service';
+import { RequestCloneService } from '@plugins/sales/request/services/request-clone.service';
 import { RequestService } from '@plugins/sales/request/services/request.service';
 
 import type { App } from 'supertest/types';
@@ -91,8 +92,10 @@ describe('RequestController', () => {
   let customerId: number;
   let projectId: number;
   let contactId: number;
+  const clone = jest.fn();
 
   beforeEach(async () => {
+    clone.mockReset().mockResolvedValue({ id: 99 });
     fixture = buildRequestFixture({ registerReferenceChecks: false });
     customerId = fixture.customerOf(11).id;
     projectId = fixture.projectOf(customerId).id;
@@ -106,6 +109,7 @@ describe('RequestController', () => {
       ],
       providers: [
         { provide: RequestService, useValue: fixture.service },
+        { provide: RequestCloneService, useValue: { clone } },
         {
           provide: RequestAttachmentService,
           useValue: fixture.attachmentService,
@@ -237,6 +241,32 @@ describe('RequestController', () => {
       expect(fixture.requests.rows).toHaveLength(1);
       expect(fixture.requests.rows[0].status).toBe('draft');
       expect(fixture.attachments.rows).toHaveLength(0);
+    });
+  });
+
+  describe('clone', () => {
+    const send = (token: string, body: object) =>
+      request(server())
+        .post('/sales/requests/5/clone')
+        .set(as(token))
+        .send(body);
+
+    it('passes a trimmed body to the service for a role that may create', async () => {
+      await send(SALES_A, { customerId, title: '  Copy  ' }).expect(201);
+
+      expect(clone).toHaveBeenCalledWith(
+        5,
+        { customerId, title: 'Copy' },
+        expect.objectContaining({ userId: 11 }),
+      );
+    });
+
+    it('answers 403 without request:create and 400 on a missing customer or title', async () => {
+      await send(ENGINEER_A, { customerId, title: 'Copy' }).expect(403);
+      await send(SALES_A, { title: 'Copy' }).expect(400);
+      await send(SALES_A, { customerId, title: '  ' }).expect(400);
+
+      expect(clone).not.toHaveBeenCalled();
     });
   });
 

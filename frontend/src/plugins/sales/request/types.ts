@@ -40,6 +40,11 @@ export interface RequestContactSummary {
   email?: string | null;
 }
 
+export interface CloneRequestDto {
+  customerId: number;
+  title: string;
+}
+
 /** A request as its detail page reads it, the customer, project and contact embedded. */
 export interface RequestDetail extends RequestListItem {
   projectId?: number | null;

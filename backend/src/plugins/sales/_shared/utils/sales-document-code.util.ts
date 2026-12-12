@@ -94,8 +94,11 @@ export interface CreateWithDocumentCodeOptions {
   table: string;
   /** Prefix without separator, e.g. `YC`. */
   prefix: string;
-  /** Unique index over the code; losing a race on it is what triggers another attempt. */
-  codeUniqueIndex: string;
+  /**
+   * Unique index over the code; losing a race on it is what triggers another attempt. Several
+   * when `txWork` numbers more than one document.
+   */
+  codeUniqueIndex: string | string[];
   /** Message of the 409 once every attempt lost the race. */
   exhaustedMessage: string;
   format?: DocumentCodeFormat;
@@ -138,7 +141,9 @@ export function createWithDocumentCode<T>(
         return txWork(manager, code);
       }),
     {
-      retryOn: [options.codeUniqueIndex.toLowerCase()],
+      retryOn: [options.codeUniqueIndex]
+        .flat()
+        .map((name) => name.toLowerCase()),
       exhaustedMessage: options.exhaustedMessage,
       maxAttempts: options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
     },

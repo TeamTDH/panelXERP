@@ -27,6 +27,7 @@ import { ColumnValuesEndpoint } from '@shared/decorators/column-values-endpoint.
 import { columnFilterKeys } from '@shared/utils/column-filter.util';
 
 import { AssignRequestDto } from '@plugins/sales/request/dto/assign-request.dto';
+import { CloneRequestDto } from '@plugins/sales/request/dto/clone-request.dto';
 import { CreateRequestDto } from '@plugins/sales/request/dto/create-request.dto';
 import {
   RequestColumnValuesQueryDto,
@@ -41,6 +42,7 @@ import {
   REQUEST_READ,
   REQUEST_UPDATE,
 } from '@plugins/sales/request/permissions/request.permissions';
+import { RequestCloneService } from '@plugins/sales/request/services/request-clone.service';
 import {
   REQUEST_COLUMN_FILTERS,
   RequestService,
@@ -52,7 +54,10 @@ import type { AuthUserPayload } from '@kernel/core/auth/decorators/auth.decorato
 @ApiBearerAuth()
 @Controller('sales/requests')
 export class RequestController {
-  constructor(private readonly service: RequestService) {}
+  constructor(
+    private readonly service: RequestService,
+    private readonly cloneService: RequestCloneService,
+  ) {}
 
   @Get()
   @RequirePermission(REQUEST_READ)
@@ -154,6 +159,29 @@ export class RequestController {
   @ApiResponse({ status: 404, description: 'Customer not found' })
   create(@Body() dto: CreateRequestDto, @CurrentUser() user: AuthUserPayload) {
     return this.service.create(dto, user);
+  }
+
+  @Post(':id/clone')
+  @RequirePermission(REQUEST_CREATE)
+  @ApiOperation({
+    summary: 'Clone quote request to a customer',
+    description:
+      'Copies the technical requirements and the latest estimate revision into a new draft request. Unit costs come from the catalog reference price (0 when the item is gone, changed unit or is free-hand); margins, dates, attachments and review marks are not copied.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: CloneRequestDto })
+  @ApiResponse({ status: 201, description: 'New draft request' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden — requires request:create',
+  })
+  @ApiResponse({ status: 404, description: 'Request or customer not found' })
+  clone(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CloneRequestDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.cloneService.clone(id, dto, user);
   }
 
   @Patch(':id')
