@@ -11,6 +11,7 @@ import { canReadReferencePrice } from '@plugins/catalog/item/utils/item-price-vi
 import { CrmGateway } from '@plugins/crm/_shared/gateways/crm-gateway';
 import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
+import { formatRevisionCode } from '@plugins/sales/_shared/utils/revision-code.util';
 import { resolveLetterhead } from '@plugins/sales/quotation/config/quotation-letterhead.config';
 import { QuotationVersion } from '@plugins/sales/quotation/entities/quotation-version.entity';
 import { Quotation } from '@plugins/sales/quotation/entities/quotation.entity';
@@ -276,7 +277,7 @@ export class QuotationPdfService {
     );
     return {
       letterhead: resolveLetterhead(),
-      code: quotation.code,
+      code: formatRevisionCode(quotation.code, version.ver),
       customerName: customer?.name ?? '',
       quotedOn: `${dd}/${mm}/${yyyy}`,
       placeAndDate: `Hà Nội, Ngày ${dd} tháng ${mm} năm ${yyyy}`,

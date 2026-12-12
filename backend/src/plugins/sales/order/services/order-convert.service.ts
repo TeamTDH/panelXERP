@@ -14,6 +14,7 @@ import { CrmGateway } from '@plugins/crm/_shared/gateways/crm-gateway';
 import { OrderLifecycleRegistry } from '@plugins/sales/_shared/ports/order-lifecycle-registry';
 import { RequestStatusPort } from '@plugins/sales/_shared/ports/request-status.port';
 import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-activity.util';
+import { formatRevisionCode } from '@plugins/sales/_shared/utils/revision-code.util';
 import { createWithDocumentCode } from '@plugins/sales/_shared/utils/sales-document-code.util';
 import { trimToNull } from '@plugins/sales/_shared/utils/text.util';
 import { Estimate } from '@plugins/sales/estimate/entities/estimate.entity';
@@ -237,7 +238,7 @@ export class OrderConvertService {
         orderId: order.id,
         code: order.code,
         quotationId: quotation.id,
-        quotationCode: quotation.code,
+        quotationCode: formatRevisionCode(quotation.code, quotation.latestVer),
         requestId: request.id,
         requestCode: request.code,
       },

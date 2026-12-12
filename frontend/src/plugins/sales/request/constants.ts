@@ -75,6 +75,7 @@ export const requestApiRoutes = {
   activities: (id: number | string) => `/sales/requests/${id}/activities`,
   assign: (id: number | string) => `/sales/requests/${id}/assign`,
   cancel: (id: number | string) => `/sales/requests/${id}/cancel`,
+  clone: (id: number | string) => `/sales/requests/${id}/clone`,
   lost: (id: number | string) => `/sales/requests/${id}/lost`,
   attachments: (id: number | string) => `/sales/requests/${id}/attachments`,
   attachment: (id: number | string, attachmentId: number | string) =>

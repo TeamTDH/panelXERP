@@ -171,7 +171,7 @@ describe("OrderDetailPage", () => {
     ]);
     expect(nav).toHaveTextContent("YC_2026_0001");
     expect(nav).toHaveTextContent("DT_2026_0001 #1");
-    expect(nav).toHaveTextContent("01-25102026/BG v2");
+    expect(nav).toHaveTextContent("01-25102026/BG-R1");
     expect(nav).toHaveTextContent("DH_2026_0001");
   });
 

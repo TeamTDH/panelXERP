@@ -56,6 +56,12 @@
   "reassignTitle": "Đổi kỹ sư dự toán",
   "assignSubmit": "Xác nhận",
   "markLost": "Đánh dấu thất bại",
+  "clone": "Nhân bản",
+  "cloneTitle": "Nhân bản yêu cầu {code}",
+  "cloneDescription": "Tạo yêu cầu mới cho khách được chọn: chép yêu cầu kỹ thuật, tủ, vật tư, số lượng và chi phí. Đơn giá lấy theo danh mục hiện tại; không chép biên lợi nhuận và tài liệu đính kèm.",
+  "cloneSubmit": "Tạo bản sao",
+  "cloneCustomerRequired": "Vui lòng chọn khách hàng.",
+  "cloneTitleRequired": "Vui lòng nhập tiêu đề.",
   "cancelRequest": "Hủy yêu cầu",
   "cancelTitle": "Hủy yêu cầu {code}",
   "cancelDescription": "Yêu cầu bị hủy sẽ không thể mở lại. Báo giá đang mở của yêu cầu (nếu có) cũng bị hủy cùng lý do này.",
@@ -157,6 +163,7 @@
     "error": "Đã có lỗi xảy ra, vui lòng thử lại sau."
   },
   "toast": {
+    "cloneSuccess": "Đã nhân bản yêu cầu",
     "createSuccess": "Tạo yêu cầu báo giá thành công.",
     "updateSuccess": "Cập nhật yêu cầu thành công.",
     "assignSuccess": "Phân công kỹ sư thành công.",

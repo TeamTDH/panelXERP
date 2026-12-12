@@ -142,8 +142,8 @@ describe("RequestQuotationSection", () => {
     respondWith([QUOTATION]);
     renderSection("estimated");
 
-    expect(await screen.findByText("03-08092026/BG")).toBeInTheDocument();
-    expect(screen.getByText("v2")).toBeInTheDocument();
+    expect(await screen.findByText("03-08092026/BG-R1")).toBeInTheDocument();
+    expect(screen.queryByText("v2")).toBeNull();
     expect(screen.getByText("Nháp")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tạo báo giá" })).toBeNull();
   });

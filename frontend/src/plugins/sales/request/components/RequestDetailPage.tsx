@@ -32,6 +32,7 @@ import { RequestPermission } from "@plugins/sales/request/permissions/request-pe
 import { requestFeature } from "@plugins/sales/request/request.feature";
 
 import { AssignRequestDialog } from "./AssignRequestDialog";
+import { CloneRequestDialog } from "./CloneRequestDialog";
 import { RequestDetailContent } from "./RequestDetailContent";
 import { RequestFormModal } from "./RequestFormModal";
 
@@ -48,6 +49,7 @@ export function RequestDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
 
   const request = requestQuery.data;
   const listIcon = requestFeature.items[0]?.icon ?? "file-text";
@@ -133,6 +135,13 @@ export function RequestDetailPage() {
         subtitle={request.code}
         actions={
           <div className={DETAIL_ACTION_ROW_CLASS}>
+            {can(RequestPermission.create) ? (
+              <DetailPanelActionButton
+                icon="copy"
+                label={t("clone")}
+                onClick={() => setCloneOpen(true)}
+              />
+            ) : null}
             {canAssign ? (
               <DetailPanelActionButton
                 icon="user-check"
@@ -176,6 +185,13 @@ export function RequestDetailPage() {
         onClose={() => setEditOpen(false)}
         request={request}
       />
+
+      {cloneOpen ? (
+        <CloneRequestDialog
+          request={request}
+          onClose={() => setCloneOpen(false)}
+        />
+      ) : null}
 
       <AssignRequestDialog
         isOpen={assignOpen}

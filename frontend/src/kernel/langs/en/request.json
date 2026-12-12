@@ -56,6 +56,12 @@
   "reassignTitle": "Change the estimating engineer",
   "assignSubmit": "Confirm",
   "markLost": "Mark lost",
+  "clone": "Clone",
+  "cloneTitle": "Clone request {code}",
+  "cloneDescription": "Creates a request for the chosen customer with the same technical requirements, panels, materials, quantities and costs. Unit costs come from the current catalog; margins and attachments are not copied.",
+  "cloneSubmit": "Create copy",
+  "cloneCustomerRequired": "Please choose a customer.",
+  "cloneTitleRequired": "Please enter a title.",
   "cancelRequest": "Cancel request",
   "cancelTitle": "Cancel request {code}",
   "cancelDescription": "A cancelled request cannot be reopened. Its open quotation, if any, is cancelled with it and with the same reason.",
@@ -157,6 +163,7 @@
     "error": "Something went wrong, please try again later."
   },
   "toast": {
+    "cloneSuccess": "Request cloned",
     "createSuccess": "Quote request created.",
     "updateSuccess": "Request updated.",
     "assignSuccess": "Engineer assigned.",

@@ -736,4 +736,24 @@ describeWithDatabase('Order conversion against Postgres', () => {
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
+
+  it('puts the revision suffix on the quotation code of the order notice', async () => {
+    const made = await approved();
+    await db.versions.revise(made.id, db.salesA);
+    await db.approvals.submit(made.id, db.salesA);
+    await db.approvals.approve(made.id, db.manager);
+    await db.approvals.confirm(made.id, db.salesA);
+    const quotation = await db.quotations.findOne(made.id, db.salesA);
+    db.notifications.emit.mockClear();
+
+    await convert.convert({ quotationId: made.id }, db.salesA);
+
+    expect(db.notifications.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          quotationCode: `${quotation.code}-R1`,
+        }) as unknown,
+      }),
+    );
+  });
 });

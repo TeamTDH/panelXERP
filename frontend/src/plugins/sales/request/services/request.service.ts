@@ -12,6 +12,7 @@ import type { PaginatedResponse } from "@/kernel/core/types/common";
 import type {
   AiPrefillRun,
   AssignRequestDto,
+  CloneRequestDto,
   CreateRequestDto,
   EngineerOption,
   RequestActivity,
@@ -43,6 +44,17 @@ export async function createRequest(
 ): Promise<RequestDetail> {
   const { data } = await api.post<RequestDetail>(
     requestApiRoutes.list,
+    payload,
+  );
+  return data;
+}
+
+export async function cloneRequest(
+  id: number,
+  payload: CloneRequestDto,
+): Promise<RequestDetail> {
+  const { data } = await api.post<RequestDetail>(
+    requestApiRoutes.clone(id),
     payload,
   );
   return data;

@@ -12,6 +12,7 @@ import { requestQueryKeys } from "@plugins/sales/request/constants";
 import {
   assignRequest,
   cancelRequest,
+  cloneRequest,
   createRequest,
   deleteRequestAttachment,
   getCustomerProjectOptions,
@@ -29,6 +30,7 @@ import { resolveRequestToastKey } from "@plugins/sales/request/utils/map-request
 
 import type {
   AssignRequestDto,
+  CloneRequestDto,
   CreateRequestDto,
   RequestListParams,
   RequestReasonDto,
@@ -122,6 +124,20 @@ export function useCreateRequest() {
   return useMutationFeedback({
     mutationFn: (input: CreateRequestDto) => createRequest(input),
     successMessage: t("createSuccess"),
+    ...feedback,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: requestQueryKeys.all });
+    },
+  });
+}
+
+export function useCloneRequest() {
+  const qc = useQueryClient();
+  const { t, feedback } = useRequestFeedback();
+  return useMutationFeedback({
+    mutationFn: ({ id, data }: { id: number; data: CloneRequestDto }) =>
+      cloneRequest(id, data),
+    successMessage: t("cloneSuccess"),
     ...feedback,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: requestQueryKeys.all });

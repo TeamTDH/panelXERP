@@ -818,4 +818,66 @@ describeWithDatabase('Quotation approval against Postgres', () => {
       ]).toContainEqual([version, request]);
     });
   });
+
+  describe('revision suffix', () => {
+    const notesOf = async (requestId: number, action: string) =>
+      (
+        await db.dataSource.query<Array<{ note: string }>>(
+          `SELECT note FROM sales_request_activities
+         WHERE request_id = $1 AND action = $2 ORDER BY id`,
+          [requestId, action],
+        )
+      ).map((row) => row.note);
+
+    const secondVersion = async () => {
+      const made = await submitted();
+      await db.versions.revise(made.id, db.salesA);
+      db.notifications.emit.mockClear();
+      return { ...made, shown: `${made.quotation.code}-R1` };
+    };
+
+    it('uses the suffixed code on submit, approve and close notes and notices', async () => {
+      const { id, requestId, shown } = await secondVersion();
+      await db.approvals.submit(id, db.salesA);
+
+      expect(db.notifications.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining(`${shown} — `) as unknown,
+          payload: expect.objectContaining({
+            code: shown,
+            ver: 2,
+          }) as unknown,
+        }),
+      );
+      await db.approvals.approve(id, db.manager);
+      await db.requests.markLost(
+        requestId,
+        { reason: 'Went to a rival' },
+        db.salesA,
+      );
+
+      expect((await notesOf(requestId, 'quotation_submitted')).at(-1)).toBe(
+        shown,
+      );
+      expect((await notesOf(requestId, 'quotation_approved')).at(-1)).toBe(
+        shown,
+      );
+      expect((await notesOf(requestId, 'quotation_cancelled')).at(-1)).toBe(
+        `${shown}: Went to a rival`,
+      );
+    });
+
+    it('uses the suffixed code when the request becomes quoted on a later version', async () => {
+      const { id, requestId, shown } = await secondVersion();
+      await db.approvals.submit(id, db.salesA);
+      await db.approvals.approve(id, db.manager);
+
+      const rows = await db.dataSource.query<Array<{ note: string }>>(
+        `SELECT note FROM sales_request_activities
+         WHERE request_id = $1 AND note LIKE '%/BG%' AND action NOT LIKE 'quotation%'`,
+        [requestId],
+      );
+      expect(rows.map((row) => row.note)).toEqual([shown]);
+    });
+  });
 });

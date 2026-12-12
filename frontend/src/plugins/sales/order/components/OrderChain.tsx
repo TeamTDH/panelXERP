@@ -6,6 +6,7 @@ import React from "react";
 import { Icon } from "@/kernel/core/components/ui/Icon";
 import { Link } from "@/kernel/i18n/navigation";
 
+import { formatRevisionCode } from "@plugins/sales/_shared/utils/revision-code";
 import { estimatePageRoutes } from "@plugins/sales/estimate/constants";
 import { quotationPageRoutes } from "@plugins/sales/quotation/constants";
 import { requestPageRoutes } from "@plugins/sales/request/constants";
@@ -40,7 +41,7 @@ export function OrderChain({ chain, orderCode }: OrderChainProps) {
     {
       key: "quotation",
       label: t("quotation"),
-      text: `${chain.quotation.code} v${chain.quotation.ver}`,
+      text: formatRevisionCode(chain.quotation.code, chain.quotation.ver),
       href: quotationPageRoutes.detail(chain.quotation.id),
     },
     { key: "order", label: t("order"), text: orderCode, href: null },

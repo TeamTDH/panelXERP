@@ -10,6 +10,7 @@ import { DetailSection } from "@/kernel/core/components/ui/DetailSection";
 import { formatCurrency } from "@/kernel/core/lib/formatters";
 import { Link, useRouter } from "@/kernel/i18n/navigation";
 
+import { formatRevisionCode } from "@plugins/sales/_shared/utils/revision-code";
 import {
   QUOTATION_REQUEST_STARTABLE_STATUS,
   quotationPageRoutes,
@@ -76,7 +77,7 @@ function QuotationSectionBody({
               href={quotationPageRoutes.detail(quotation.id)}
               className="font-semibold text-info-text underline hover:text-brand"
             >
-              {quotation.code}
+              {formatRevisionCode(quotation.code, quotation.latestVer)}
             </Link>
           </DetailField>
           <DetailField label={t("status")}>
@@ -85,9 +86,6 @@ function QuotationSectionBody({
             ) : (
               t("emptyValue")
             )}
-          </DetailField>
-          <DetailField label={t("version")}>
-            {`v${quotation.latestVer}`}
           </DetailField>
           <DetailField label={t("total")}>
             <span className="font-semibold tabular-nums">
