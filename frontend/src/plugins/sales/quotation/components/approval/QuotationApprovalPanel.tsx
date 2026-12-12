@@ -10,6 +10,7 @@ import { DetailPanelActionButton } from "@/kernel/core/components/ui/DetailPanel
 import { DetailSection } from "@/kernel/core/components/ui/DetailSection";
 import { formatIsoDateTime } from "@/kernel/core/lib/formatters";
 
+import { formatRevisionCode } from "@plugins/sales/_shared/utils/revision-code";
 import {
   QUOTATION_CANCELLABLE_STATUSES,
   QUOTATION_EXPORTABLE_STATUSES,
@@ -60,7 +61,9 @@ export function QuotationApprovalPanel({
   const cancel = useQuotationAction(id, "cancel");
   const revise = useQuotationAction(id, "revise");
   const refresh = useQuotationAction(id, "refresh-estimate");
-  const download = useDownloadQuotation(id, quotation.code);
+  // The actions below only exist on the latest version.
+  const code = formatRevisionCode(quotation.code, quotation.latestVer);
+  const download = useDownloadQuotation(id, code);
 
   const version = quotation.current;
   if (version.ver !== quotation.latestVer) return null;
@@ -232,7 +235,7 @@ export function QuotationApprovalPanel({
         open={dialog === "submit"}
         variant="default"
         icon="check"
-        title={t("submitTitle", { code: quotation.code })}
+        title={t("submitTitle", { code })}
         description={t("submitDescription")}
         confirmLabel={t("submitConfirm")}
         cancelLabel={tCommon("cancel")}
@@ -246,7 +249,7 @@ export function QuotationApprovalPanel({
         open={dialog === "approve"}
         variant="default"
         icon="circle-check"
-        title={t("approveTitle", { code: quotation.code })}
+        title={t("approveTitle", { code })}
         description={t("approveDescription")}
         confirmLabel={t("approveConfirm")}
         cancelLabel={tCommon("cancel")}
@@ -258,7 +261,7 @@ export function QuotationApprovalPanel({
       />
       <CancelReasonModal
         isOpen={dialog === "reject"}
-        title={t("rejectTitle", { code: quotation.code })}
+        title={t("rejectTitle", { code })}
         description={t("rejectDescription")}
         submitLabel={t("rejectSubmit")}
         pending={reject.isPending}
@@ -270,7 +273,7 @@ export function QuotationApprovalPanel({
       />
       <CancelReasonModal
         isOpen={dialog === "cancel"}
-        title={t("cancelTitle", { code: quotation.code })}
+        title={t("cancelTitle", { code })}
         description={t("cancelDescription")}
         submitLabel={t("cancelSubmit")}
         pending={cancel.isPending}

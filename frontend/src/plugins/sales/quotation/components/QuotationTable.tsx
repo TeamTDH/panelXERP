@@ -9,6 +9,8 @@ import {
   formatIsoDateTime,
 } from "@/kernel/core/lib/formatters";
 
+import { formatRevisionCode } from "@plugins/sales/_shared/utils/revision-code";
+
 import { QuotationStatusBadge } from "./QuotationStatusBadge";
 
 import type { QuotationListItem } from "@plugins/sales/quotation/types";
@@ -42,7 +44,7 @@ export function QuotationTable({ data, onOpen }: QuotationTableProps) {
         header: t("code"),
         render: (_, quotation) => (
           <span className="font-semibold text-text-primary">
-            {quotation.code}
+            {formatRevisionCode(quotation.code, quotation.latestVer)}
           </span>
         ),
       },

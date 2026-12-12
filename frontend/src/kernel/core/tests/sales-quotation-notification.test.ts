@@ -34,7 +34,7 @@ describe("sales quotation notifications", () => {
       namespace: "common.notification",
     });
     const expected: Record<string, string[]> = {
-      "sales.quotation.submitted": [payload.code, payload.requestCode, "2"],
+      "sales.quotation.submitted": [payload.code, payload.requestCode],
       "sales.quotation.approved": [payload.code, payload.requestCode],
       "sales.quotation.rejected": [
         payload.code,
@@ -55,6 +55,8 @@ describe("sales quotation notifications", () => {
       const text = t(message.key as Parameters<typeof t>[0], message.values);
       for (const part of parts) expect(text).toContain(part);
       expect(text).not.toBe(t("fallbackMessage"));
+      // The code carries the revision, so no sentence repeats a version number.
+      expect(text).not.toMatch(/phiên bản|version/i);
     }
   });
 });

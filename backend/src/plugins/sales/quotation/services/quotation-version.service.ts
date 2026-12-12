@@ -9,6 +9,7 @@ import { DataScopeService } from '@shared/services/data-scope.service';
 
 import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.port';
 import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-activity.util';
+import { formatRevisionCode } from '@plugins/sales/_shared/utils/revision-code.util';
 import { MAX_DISCOUNT_PERCENT } from '@plugins/sales/quotation/constants/quotation.constant';
 import { UpdateQuotationPricingDto } from '@plugins/sales/quotation/dto/update-quotation-pricing.dto';
 import { QuotationLine } from '@plugins/sales/quotation/entities/quotation-line.entity';
@@ -165,7 +166,7 @@ export class QuotationVersionService {
         requestId: request.id,
         action: 'quotation_revised',
         actorId: actor.userId,
-        note: `${quotation.code} #${next.ver}`,
+        note: formatRevisionCode(quotation.code, next.ver),
       });
     });
 
@@ -230,7 +231,7 @@ export class QuotationVersionService {
         requestId: request.id,
         action: 'quotation_estimate_refreshed',
         actorId: actor.userId,
-        note: `${quotation.code} #${version.ver} ← ${latest.code} #${latest.revision}`,
+        note: `${formatRevisionCode(quotation.code, version.ver)} ← ${latest.code} #${latest.revision}`,
       });
     });
 

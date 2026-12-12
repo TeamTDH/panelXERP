@@ -5,6 +5,7 @@ import { DataScopeService } from '@shared/services/data-scope.service';
 
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
 import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-activity.util';
+import { formatRevisionCode } from '@plugins/sales/_shared/utils/revision-code.util';
 import { CreateQuotationFeedbackDto } from '@plugins/sales/quotation/dto/create-quotation-feedback.dto';
 import { QuotationFeedback } from '@plugins/sales/quotation/entities/quotation-feedback.entity';
 import { Quotation } from '@plugins/sales/quotation/entities/quotation.entity';
@@ -81,7 +82,7 @@ export class QuotationFeedbackService {
         requestId: request.id,
         action: 'quotation_feedback_added',
         actorId: actor.userId,
-        note: `${quotation.code} (${dto.channel})`,
+        note: `${formatRevisionCode(quotation.code, quotation.latestVer)} (${dto.channel})`,
       });
       return entry;
     });

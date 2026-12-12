@@ -19,6 +19,7 @@ import {
 } from "@/kernel/core/lib/formatters";
 import { Link } from "@/kernel/i18n/navigation";
 
+import { formatRevisionCode } from "@plugins/sales/_shared/utils/revision-code";
 import { QuotationOrderSection } from "@plugins/sales/order/components/QuotationOrderSection";
 import { quotationPageRoutes } from "@plugins/sales/quotation/constants";
 import {
@@ -110,6 +111,7 @@ export function QuotationDetailPage() {
   const isLatest = version.ver === quotation.latestVer;
   const isDraft = version.status === "draft";
   const editable = can(QuotationPermission.update) && isDraft && isLatest;
+  const shownCode = formatRevisionCode(quotation.code, version.ver);
 
   const pinVersion = (key: string) => {
     const next = Number(key);
@@ -119,8 +121,8 @@ export function QuotationDetailPage() {
   return (
     <DetailPageLayout
       {...pageHeader}
-      breadcrumbs={[listCrumb, { label: quotation.code }]}
-      title={quotation.code}
+      breadcrumbs={[listCrumb, { label: shownCode }]}
+      title={shownCode}
       subtitle={quotation.request.title}
     >
       <DetailSection title={t("infoBasic")}>
@@ -129,13 +131,10 @@ export function QuotationDetailPage() {
             label={t("code")}
             valueClassName="font-mono font-semibold"
           >
-            {quotation.code}
+            {shownCode}
           </DetailField>
-          <DetailField label={t("version")}>
-            <span className="inline-flex items-center gap-2">
-              {`v${version.ver}`}
-              <QuotationStatusBadge status={version.status} />
-            </span>
+          <DetailField label={t("status")}>
+            <QuotationStatusBadge status={version.status} />
           </DetailField>
           <DetailField label={t("request")}>
             <Link
@@ -173,7 +172,7 @@ export function QuotationDetailPage() {
               onChange={pinVersion}
               items={quotation.versions.map((entry) => ({
                 key: String(entry.ver),
-                label: `v${entry.ver} · ${t(`statuses.${entry.status}`)}`,
+                label: `${formatRevisionCode(quotation.code, entry.ver)} · ${t(`statuses.${entry.status}`)}`,
               }))}
             />
           </div>
@@ -231,7 +230,7 @@ export function QuotationDetailPage() {
       {isDraft && isLatest ? (
         <QuotationPreviewPanel
           quotationId={quotation.id}
-          code={quotation.code}
+          code={shownCode}
           refreshKey={previewKey}
         />
       ) : null}

@@ -650,4 +650,58 @@ describeWithDatabase('Quotation versions against Postgres', () => {
       ).toEqual(frozen.map((lines) => lines.map(named)));
     });
   });
+
+  describe('revision suffix', () => {
+    const notesOf = async (requestId: number, action: string) =>
+      (
+        await db.dataSource.query<Array<{ note: string }>>(
+          `SELECT note FROM sales_request_activities
+         WHERE request_id = $1 AND action = $2 ORDER BY id`,
+          [requestId, action],
+        )
+      ).map((row) => row.note);
+
+    const secondVersion = async () => {
+      const made = await create();
+      await setVersionStatus(made.quotation.id, 1, 'approved');
+      await db.versions.revise(made.quotation.id, db.salesA);
+      return made;
+    };
+
+    it('finds a quotation by its suffixed code, and keeps request text as typed', async () => {
+      const { quotation, requestId } = await secondVersion();
+      const found = (extra: Partial<QuotationFilterDto>) =>
+        db.quotations
+          .findAll({ requestId, ...extra }, db.salesA)
+          .then((page) => page.meta.total);
+
+      expect(await found({ search: `${quotation.code}-R1` })).toBe(1);
+      expect(await found({ code: `${quotation.code.toLowerCase()}-r1` })).toBe(
+        1,
+      );
+      expect(await found({ search: '-R1' })).toBe(0);
+
+      await db.dataSource.query(
+        `UPDATE sales_requests SET title = 'Cabinet MSB' WHERE id = $1`,
+        [requestId],
+      );
+      expect(await found({ search: 'MSB' })).toBe(1);
+      expect(await found({ search: 'MSB-R2' })).toBe(0);
+    });
+
+    it('writes the suffixed code on the revise and refresh timeline notes', async () => {
+      const { quotation, requestId, estimateId } = await secondVersion();
+      expect(await notesOf(requestId, 'quotation_revised')).toEqual([
+        `${quotation.code}-R1`,
+      ]);
+
+      await db.estimateService.revise(estimateId, db.engineer);
+      await db.estimateService.submit(estimateId, db.engineer);
+      await db.pricing.complete(estimateId, db.manager);
+      await db.versions.refreshEstimate(quotation.id, db.salesA);
+
+      const [note] = await notesOf(requestId, 'quotation_estimate_refreshed');
+      expect(note.startsWith(`${quotation.code}-R1 ← `)).toBe(true);
+    });
+  });
 });

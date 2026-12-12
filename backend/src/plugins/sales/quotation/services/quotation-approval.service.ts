@@ -18,6 +18,7 @@ import {
 } from '@plugins/sales/_shared/ports/request-close-registry';
 import { RequestStatusPort } from '@plugins/sales/_shared/ports/request-status.port';
 import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-activity.util';
+import { formatRevisionCode } from '@plugins/sales/_shared/utils/revision-code.util';
 import { requireText } from '@plugins/sales/_shared/utils/text.util';
 import {
   QUOTATION_APPROVED_EVENT,
@@ -133,7 +134,10 @@ export class QuotationApprovalService implements OnModuleInit {
           manager,
           request.id,
           RequestStatus.QUOTED,
-          { actorId: actor.userId, note: quotation.code },
+          {
+            actorId: actor.userId,
+            note: formatRevisionCode(quotation.code, version.ver),
+          },
         );
       }
       await this.touch(manager, quotation, actor, request, {
@@ -184,7 +188,7 @@ export class QuotationApprovalService implements OnModuleInit {
       );
       await this.statusPort.advance(manager, request.id, RequestStatus.QUOTED, {
         actorId: actor.userId,
-        note: quotation.code,
+        note: formatRevisionCode(quotation.code, version.ver),
       });
       await this.touch(manager, quotation, actor, request, {
         action: 'quotation_approved',
@@ -359,7 +363,7 @@ export class QuotationApprovalService implements OnModuleInit {
       requestId: quotation.requestId,
       action: 'quotation_cancelled',
       actorId: close.actorId,
-      note: `${quotation.code} #${version.ver}: ${close.reason}`,
+      note: `${formatRevisionCode(quotation.code, version.ver)}: ${close.reason}`,
     });
   }
 
@@ -394,7 +398,9 @@ export class QuotationApprovalService implements OnModuleInit {
       requestId: request.id,
       action: activity.action,
       actorId: actor.userId,
-      note: activity.note ?? quotation.code,
+      note:
+        activity.note ??
+        formatRevisionCode(quotation.code, quotation.latestVer),
     });
   }
 
@@ -467,6 +473,7 @@ export class QuotationApprovalService implements OnModuleInit {
       extra?: Record<string, unknown>;
     },
   ): Promise<void> {
+    const code = formatRevisionCode(quotation.code, version.ver);
     try {
       await this.notifications.emit({
         eventType,
@@ -475,12 +482,12 @@ export class QuotationApprovalService implements OnModuleInit {
         excludeUserIds: target.excludeUserIds,
         // The bell phrases the event from the payload; the text is the fallback for a reader
         // whose client does not know the event.
-        message: `${quotation.code} — ${request.code}`,
+        message: `${code} — ${request.code}`,
         requiredScope: target.requiredScope,
         link: `/sales/quotations/${quotation.id}`,
         payload: {
           quotationId: quotation.id,
-          code: quotation.code,
+          code,
           ver: version.ver,
           requestId: request.id,
           requestCode: request.code,

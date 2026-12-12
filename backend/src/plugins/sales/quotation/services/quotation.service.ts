@@ -18,6 +18,7 @@ import { EstimateReadPort } from '@plugins/sales/_shared/ports/estimate-read.por
 import { SalesUserLookup } from '@plugins/sales/_shared/services/sales-user-lookup.service';
 import { recordRequestActivity } from '@plugins/sales/_shared/utils/request-activity.util';
 import { requestScopeCondition } from '@plugins/sales/_shared/utils/request-scope.util';
+import { stripRevisionSuffix } from '@plugins/sales/_shared/utils/revision-code.util';
 import {
   createWithDocumentCode,
   dailyDocumentCode,
@@ -158,17 +159,20 @@ export class QuotationService {
     const code = query.code?.trim();
     if (code) {
       qb.andWhere(`erp_unaccent(quotation.code) ILIKE erp_unaccent(:code)`, {
-        code: `%${escapeLikePattern(code)}%`,
+        code: `%${escapeLikePattern(stripRevisionSuffix(code))}%`,
       });
     }
     // The keyword finds a quotation by its own code or by the code or title of its request.
     const keyword = query.search?.trim();
     if (keyword) {
       qb.andWhere(
-        `(erp_unaccent(quotation.code) ILIKE erp_unaccent(:keyword)
+        `(erp_unaccent(quotation.code) ILIKE erp_unaccent(:codeKeyword)
           OR erp_unaccent(request.code) ILIKE erp_unaccent(:keyword)
           OR erp_unaccent(request.title) ILIKE erp_unaccent(:keyword))`,
-        { keyword: `%${escapeLikePattern(keyword)}%` },
+        {
+          keyword: `%${escapeLikePattern(keyword)}%`,
+          codeKeyword: `%${escapeLikePattern(stripRevisionSuffix(keyword))}%`,
+        },
       );
     }
 

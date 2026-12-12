@@ -421,7 +421,20 @@ describe("quotation read-only view", () => {
 
     expect(screen.getByText(/phiên bản cũ/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lưu giá" })).toBeNull();
-    expect(screen.getByText(/v2 · Nháp/)).toBeInTheDocument();
+    expect(screen.getByText("03-08092026/BG-R1 · Nháp")).toBeInTheDocument();
+    // Title, breadcrumb and code field name the version on screen, not the latest one.
+    expect(screen.queryAllByText("03-08092026/BG-R1")).toHaveLength(0);
+  });
+
+  it("names the revision in the title of a later version", async () => {
+    respond(detail({ status: "draft", ver: 2, latestVer: 2 }));
+    renderPage();
+
+    await screen.findByTestId("quotation-total");
+
+    expect(
+      screen.getAllByText("03-08092026/BG-R1").length,
+    ).toBeGreaterThanOrEqual(2);
   });
 });
 

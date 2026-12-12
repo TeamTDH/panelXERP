@@ -226,4 +226,27 @@ describeWithDatabase('Quotation feedback against Postgres', () => {
     );
     expect(rows).toHaveLength(0);
   });
+
+  it('writes the revision suffix on the timeline line of a later version', async () => {
+    const { id, requestId } = await quote();
+    await db.approvals.submit(id, db.salesA);
+    const revised = await db.versions.revise(id, db.salesA);
+
+    await db.feedback.add(
+      id,
+      {
+        feedbackDate: '2027-01-10',
+        channel: QuotationFeedbackChannel.CHAT,
+        content: 'Thumbs up',
+      },
+      db.salesA,
+    );
+
+    const rows = await db.dataSource.query<Array<{ note: string }>>(
+      `SELECT note FROM sales_request_activities
+       WHERE request_id = $1 AND action = 'quotation_feedback_added'`,
+      [requestId],
+    );
+    expect(rows).toEqual([{ note: `${revised.code}-R1 (chat)` }]);
+  });
 });

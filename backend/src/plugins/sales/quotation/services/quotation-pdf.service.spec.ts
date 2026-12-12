@@ -581,4 +581,24 @@ describeWithDatabase('Quotation export against Postgres', () => {
       expect(file.body.length).toBeGreaterThan(0);
     });
   });
+
+  it('prints the revision suffix in the sheet and in the file names of a later version', async () => {
+    const { id, code } = await approvedQuotation();
+    await db.versions.revise(id, db.salesA);
+    await db.approvals.submit(id, db.salesA);
+    await db.approvals.approve(id, db.manager);
+    const shown = `${code}-R1`;
+    const stem = shown.replace('/', '-');
+
+    const xlsx = await db.exports.exportXlsx(id, db.salesA);
+    const pdf = await db.exports.exportPdf(id, db.salesA);
+
+    expect(xlsx.fileName).toBe(`${stem}.xlsx`);
+    expect(pdf.fileName).toBe(`${stem}.pdf`);
+    const cells: string[] = [];
+    (await sheetOf(xlsx.body)).eachRow((row) =>
+      row.eachCell((cell) => cells.push(cellText(cell.value))),
+    );
+    expect(cells.some((text) => text.includes(shown))).toBe(true);
+  });
 });
