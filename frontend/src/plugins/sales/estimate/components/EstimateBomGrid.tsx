@@ -1,14 +1,15 @@
 "use client";
 
 import { Decimal } from "decimal.js";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/kernel/core/auth/AuthContext";
 import { Icon } from "@/kernel/core/components/ui/Icon";
 import { LINE_TABLE_SCROLL_CLASS } from "@/kernel/core/components/ui/line-table-styles";
 import { NumberInput } from "@/kernel/core/components/ui/NumberInput";
-import { formatNumber } from "@/kernel/core/lib/formatters";
+import { formatDate, formatNumber } from "@/kernel/core/lib/formatters";
+import { toIntlLocale } from "@/kernel/i18n/locale";
 
 import { ItemPermission } from "@plugins/catalog/item/permissions/item-permission.keys";
 import { useStockAvailability } from "@plugins/inventory/stock/hooks/useStockAvailability";
@@ -94,6 +95,7 @@ const STOCK_COLUMNS = ["onHand", "available", "short"] as const;
 const STOCK_WIDTH = 100;
 const PRICE_WIDTH = 130;
 const ACTION_WIDTH = 80;
+const REVIEW_WIDTH = 120;
 /** One arrow-key step on a resize handle. */
 const RESIZE_STEP = 10;
 /** The server takes at most this many cells in one color request. */
@@ -137,6 +139,8 @@ interface EstimateBomGridProps {
   editable: boolean;
   /** True while sales prices the submitted revision: the unit cost becomes an input. */
   pricing?: boolean;
+  /** The `updatedAt` a review tick is made against; absent when the reader may not review. */
+  reviewBase?: string;
   /**
    * The column filters of this panel. The page keeps them so they survive a change of tab; a
    * grid rendered without them keeps its own.
@@ -272,10 +276,12 @@ export function EstimateBomGrid({
   editor,
   editable,
   pricing = false,
+  reviewBase,
   filters: filtersProp,
   onFiltersChange,
 }: EstimateBomGridProps) {
   const t = useTranslations("estimate");
+  const locale = useLocale();
   const { can, user } = useAuth();
   const { widths, setWidth, resetWidth } = useColumnWidths(user?.id);
   // The drag in progress, so leaving the page mid-drag does not leave its listeners behind.
@@ -341,7 +347,7 @@ export function EstimateBomGrid({
   const stock = useStockAvailability(itemIds, showStock);
   const required = requiredByItem(revisionPanels, drafts);
   const columnCount =
-    6 + (canSeePrice ? 2 : 0) + (showStock ? 3 : 0) + (editable ? 1 : 0);
+    7 + (canSeePrice ? 2 : 0) + (showStock ? 3 : 0) + (editable ? 1 : 0);
 
   const allRows = gridRows(panel, drafts);
   // Every index below (selection, paste, copy) counts the rows the filters let through.
@@ -728,6 +734,7 @@ export function EstimateBomGrid({
     widths.itemUnit +
     widths.quantity +
     widths.note +
+    REVIEW_WIDTH +
     (showStock ? STOCK_WIDTH * STOCK_COLUMNS.length : 0) +
     (canSeePrice ? PRICE_WIDTH * 2 : 0) +
     (editable ? ACTION_WIDTH : 0);
@@ -1139,6 +1146,7 @@ export function EstimateBomGrid({
             }}
           >
             <colgroup>
+              <col style={{ width: REVIEW_WIDTH }} />
               {(
                 [
                   "itemCode",
@@ -1170,6 +1178,7 @@ export function EstimateBomGrid({
             </colgroup>
             <thead>
               <tr>
+                <th className={HEAD}>{t("review.checked")}</th>
                 <th className={HEAD}>
                   {t("bom.code")}
                   {columnFilter("itemCode", t("bom.code"))}
@@ -1288,6 +1297,52 @@ export function EstimateBomGrid({
                     data-deleted={deleted ? "true" : undefined}
                     data-identity-changed={identityChanged ? "true" : undefined}
                   >
+                    <td className={CELL}>
+                      {isNew ? null : (
+                        <label className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            aria-label={t("review.checkedLine", {
+                              code: lineName,
+                            })}
+                            title={reviewBase ? lockedTitle : undefined}
+                            checked={Boolean(line.reviewedAt)}
+                            disabled={
+                              !reviewBase ||
+                              lockedByDraft ||
+                              deleted ||
+                              edits.reviewBomLine.isPending
+                            }
+                            onChange={(event) =>
+                              reviewBase &&
+                              edits.reviewBomLine.mutate({
+                                lineId: line.id,
+                                data: {
+                                  reviewed: event.target.checked,
+                                  baseUpdatedAt: reviewBase,
+                                },
+                              })
+                            }
+                          />
+                          {line.reviewedAt ? (
+                            <span
+                              className="text-xs text-text-secondary"
+                              title={new Date(line.reviewedAt).toLocaleString(
+                                toIntlLocale(locale),
+                              )}
+                            >
+                              <span className="block">
+                                {line.reviewedByName}
+                              </span>
+                              <span className="block">
+                                {formatDate(line.reviewedAt, locale)}
+                              </span>
+                            </span>
+                          ) : null}
+                        </label>
+                      )}
+                    </td>
                     <td
                       className={identityClass(rowIndex, 0, "font-mono")}
                       data-testid={`bom-code-${line.id}`}

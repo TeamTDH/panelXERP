@@ -52,6 +52,10 @@ export interface EstimateBomLine {
   isVerified?: boolean;
   /** Colors given to cells of the line, `{ column: color }`; absent on a line not yet saved. */
   cellColors?: Record<string, string>;
+  /** Who reviewed the line and when; null or absent until someone does. */
+  reviewedBy?: number | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
 }
 
 export interface EstimateCostLine {
@@ -173,6 +177,12 @@ export interface NotInCatalogLine {
 }
 
 /** One request of the grid's Save: the changes of every panel, from the revision as loaded. */
+export interface LineReviewDto {
+  reviewed: boolean;
+  /** The `updatedAt` of the revision on screen; the server refuses a stale one. */
+  baseUpdatedAt: string;
+}
+
 export interface BulkBomLinesDto {
   /** The revision's `updatedAt` the draft was made from; a newer one answers 409. */
   baseUpdatedAt: string;

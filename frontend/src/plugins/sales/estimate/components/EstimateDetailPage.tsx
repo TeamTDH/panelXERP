@@ -211,6 +211,12 @@ function EstimateDetailBody({
   const complete =
     revision.panels.length > 0 &&
     revision.panels.every((panel) => panel.bomLines.length > 0);
+  // Marking a line reviewed also applies to a submitted revision, unlike editing it.
+  const canReview =
+    can(EstimatePermission.update) &&
+    (isDraft || revision.status === "submitted") &&
+    isLatest &&
+    writable;
   const canSubmit =
     can(EstimatePermission.submit) && isDraft && isLatest && writable;
   const canRevise =
@@ -416,6 +422,7 @@ function EstimateDetailBody({
           editor={editor}
           editable={editable}
           pricing={pricing}
+          canReview={canReview}
         />
 
         {isLatest ? (

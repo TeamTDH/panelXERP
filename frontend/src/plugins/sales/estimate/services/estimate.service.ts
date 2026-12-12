@@ -14,6 +14,7 @@ import type {
   EstimateListParams,
   EstimateRevision,
   NotInCatalogLine,
+  LineReviewDto,
   PriceBomLineDto,
   UpdateBomLineDto,
   UpdateCostLineDto,
@@ -188,6 +189,18 @@ export async function verifyBomLine(
 ): Promise<EstimateRevision> {
   const { data } = await api.patch<EstimateRevision>(
     estimateApiRoutes.verifyBomLine(id, lineId),
+  );
+  return data;
+}
+
+export async function reviewBomLine(
+  id: number,
+  lineId: number,
+  payload: LineReviewDto,
+): Promise<EstimateRevision> {
+  const { data } = await api.patch<EstimateRevision>(
+    estimateApiRoutes.reviewBomLine(id, lineId),
+    payload,
   );
   return data;
 }

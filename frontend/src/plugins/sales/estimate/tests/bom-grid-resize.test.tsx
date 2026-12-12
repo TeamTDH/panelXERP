@@ -270,7 +270,7 @@ describe("EstimateBomGrid column resize", () => {
           renderGrid(editable);
           const table = document.querySelector("table") as HTMLElement;
           const expected =
-            6 + (stock ? 3 : 0) + (price ? 2 : 0) + (editable ? 1 : 0);
+            7 + (stock ? 3 : 0) + (price ? 2 : 0) + (editable ? 1 : 0);
           expect(table.querySelectorAll("col").length).toBe(expected);
           expect(table.querySelectorAll("thead th").length).toBe(expected);
           cleanup();

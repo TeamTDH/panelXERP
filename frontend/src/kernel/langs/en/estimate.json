@@ -192,6 +192,8 @@
   "review": {
     "ai": "AI",
     "confidence": "AI confidence",
+    "checked": "Reviewed",
+    "checkedLine": "Reviewed line {code}",
     "verified": "Verified",
     "verify": "Verify this line",
     "verifyLine": "Verify line {code}",
