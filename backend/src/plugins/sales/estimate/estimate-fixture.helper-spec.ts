@@ -14,6 +14,7 @@ import { Estimate } from '@plugins/sales/estimate/entities/estimate.entity';
 import { EstimateRevisionStatus } from '@plugins/sales/estimate/enums/estimate-revision-status.enum';
 import { EstimateEditService } from '@plugins/sales/estimate/services/estimate-edit.service';
 import { EstimatePricingService } from '@plugins/sales/estimate/services/estimate-pricing.service';
+import { EstimateReviewService } from '@plugins/sales/estimate/services/estimate-review.service';
 import { EstimateVerifyService } from '@plugins/sales/estimate/services/estimate-verify.service';
 import { EstimateService } from '@plugins/sales/estimate/services/estimate.service';
 import { SalesRequestActivity } from '@plugins/sales/request/entities/request-activity.entity';
@@ -270,6 +271,11 @@ export function buildEstimateFixture(
     dataScope,
   );
   const verify = new EstimateVerifyService(dataSource as never, service);
+  const review = new EstimateReviewService(
+    dataSource as never,
+    service,
+    users as never,
+  );
   const readPort = new EstimateReadPort();
   // A Nest app calls this itself when it initialises the service, so it may opt out.
   if (options.registerReferenceChecks ?? true) service.onModuleInit();
@@ -309,6 +315,7 @@ export function buildEstimateFixture(
     editor,
     pricing,
     verify,
+    review,
     readPort,
     statusPort,
     registry,

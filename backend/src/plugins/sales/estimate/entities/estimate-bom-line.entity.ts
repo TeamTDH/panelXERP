@@ -85,4 +85,19 @@ export class EstimateBomLine {
   /** Colors given to cells of the line, `{ column: color }`; a note for the eye, never an input. */
   @Column({ type: 'jsonb', name: 'cell_colors', default: () => "'{}'::jsonb" })
   cellColors: Record<string, string>;
+
+  /** Who reviewed the line and when; all null until someone does. */
+  @Column({ type: 'int', name: 'reviewed_by', nullable: true })
+  reviewedBy?: number | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'reviewed_by_name',
+    nullable: true,
+  })
+  reviewedByName?: string | null;
+
+  @Column({ type: 'timestamptz', name: 'reviewed_at', nullable: true })
+  reviewedAt?: Date | null;
 }

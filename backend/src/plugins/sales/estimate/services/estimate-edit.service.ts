@@ -61,6 +61,16 @@ interface LockedItem {
   referencePrice: number;
 }
 
+/** The values of a line a reviewer looks at; a change to any of them voids the mark. */
+const reviewedContent = (line: EstimateBomLine): string =>
+  JSON.stringify([
+    line.itemId,
+    line.itemName,
+    line.itemBrand ?? null,
+    line.itemUnit,
+    line.quantity,
+  ]);
+
 /**
  * Edits of the draft revision: panels and BOM lines, by quantity only; sales prices the costs
  * once the revision is submitted. Every edit runs in one
@@ -343,9 +353,16 @@ export class EstimateEditService {
     if (panelId !== undefined && line.panelId !== panelId) {
       throw new NotFoundException('Line not found');
     }
+    const reviewed = reviewedContent(line);
     await this.applyIdentity(manager, line, dto);
     if (dto.quantity !== undefined) line.quantity = dto.quantity;
     if (dto.note !== undefined) line.note = trimToNull(dto.note);
+    // A mark vouches for these values only; sending them back unchanged keeps it.
+    if (reviewedContent(line) !== reviewed) {
+      line.reviewedBy = null;
+      line.reviewedByName = null;
+      line.reviewedAt = null;
+    }
     await repo.save(line);
   }
 

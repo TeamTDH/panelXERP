@@ -30,6 +30,7 @@ import { EstimateAiSweeperService } from '@plugins/sales/estimate/services/estim
 import { EstimateAiWriterService } from '@plugins/sales/estimate/services/estimate-ai-writer.service';
 import { EstimateEditService } from '@plugins/sales/estimate/services/estimate-edit.service';
 import { EstimatePricingService } from '@plugins/sales/estimate/services/estimate-pricing.service';
+import { EstimateReviewService } from '@plugins/sales/estimate/services/estimate-review.service';
 import { EstimateVerifyService } from '@plugins/sales/estimate/services/estimate-verify.service';
 import { EstimateService } from '@plugins/sales/estimate/services/estimate.service';
 import { SalesRequest } from '@plugins/sales/request/entities/request.entity';
@@ -70,6 +71,7 @@ export function createAiClient(settings: AiSettings): AiClient {
     EstimateEditService,
     EstimatePricingService,
     EstimateVerifyService,
+    EstimateReviewService,
     EstimateAiPrefillService,
     EstimateAiWriterService,
     EstimateAiSweeperService,

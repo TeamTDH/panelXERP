@@ -38,6 +38,7 @@ import {
 import { CreateEstimateDto } from '@plugins/sales/estimate/dto/create-estimate.dto';
 import { EstimateFilterDto } from '@plugins/sales/estimate/dto/estimate-filter.dto';
 import { EstimateRevisionQueryDto } from '@plugins/sales/estimate/dto/estimate-revision-query.dto';
+import { LineReviewDto } from '@plugins/sales/estimate/dto/line-review.dto';
 import {
   CreatePanelDto,
   UpdatePanelDto,
@@ -55,6 +56,7 @@ import {
 } from '@plugins/sales/estimate/permissions/estimate.permissions';
 import { EstimateEditService } from '@plugins/sales/estimate/services/estimate-edit.service';
 import { EstimatePricingService } from '@plugins/sales/estimate/services/estimate-pricing.service';
+import { EstimateReviewService } from '@plugins/sales/estimate/services/estimate-review.service';
 import { EstimateVerifyService } from '@plugins/sales/estimate/services/estimate-verify.service';
 import { EstimateService } from '@plugins/sales/estimate/services/estimate.service';
 
@@ -75,6 +77,7 @@ export class EstimateController {
     private readonly editor: EstimateEditService,
     private readonly pricing: EstimatePricingService,
     private readonly verifier: EstimateVerifyService,
+    private readonly reviewer: EstimateReviewService,
   ) {}
 
   @Get()
@@ -386,6 +389,31 @@ export class EstimateController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.verifier.verifyBomLine(id, lineId, user);
+  }
+
+  @Patch(':id/bom-lines/:lineId/review')
+  @RequirePermission(ESTIMATE_UPDATE)
+  @ApiOperation({
+    summary: 'Mark or unmark one BOM line as reviewed',
+    description:
+      'Applies to the latest revision, draft or submitted. Changes no figure and no `updatedAt`. Returns the whole revision.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiParam({ name: 'lineId', type: Number })
+  @ApiBody({ type: LineReviewDto })
+  @ApiResponse({ status: 200, description: 'Mark set or removed' })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({
+    status: 409,
+    description: 'The estimate changed, or its request is past estimating',
+  })
+  setLineReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('lineId', ParseIntPipe) lineId: number,
+    @Body() dto: LineReviewDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
+    return this.reviewer.setReview(id, lineId, dto, user);
   }
 
   @Post(':id/verify')
